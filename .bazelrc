@@ -22,3 +22,10 @@ build --@v8//:v8_typed_array_max_size_in_heap=0
 # but release-small.
 build --compilation_mode=opt
 build --@rules_zig//zig/settings:mode=debug
+
+# `bazel build --config=clippy //rust/...` (`just check-rust`): clippy over the local Rust crates with
+# warnings denied. Their lints are Cargo's [workspace.lints] (//rust:lints); once lint flags exist
+# rules_rust no longer adds -Dwarnings itself.
+build:clippy --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build:clippy --output_groups=clippy_checks
+build:clippy --@rules_rust//rust/settings:clippy_flags=-Dwarnings

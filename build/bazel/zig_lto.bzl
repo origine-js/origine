@@ -75,12 +75,13 @@ _zig_thinlto = rule(
     toolchains = use_cc_toolchain(),
 )
 
-def zig_lto_library(name, module, visibility = None, **kwargs):
+def zig_lto_library(name, module, visibility = None, native_visibility = None, **kwargs):
     """A `zig_static_library` (`kwargs`) that is ThinLTO bitcode when LTO is on.
 
     `module` names its optimization flag in //build/bazel/opt, which also picks Clang's IR level.
+    `native_visibility` is that of the `<name>_native` target (for tools that read its sources).
     """
-    zig_static_library(name = name + "_native", **kwargs)
+    zig_static_library(name = name + "_native", visibility = native_visibility, **kwargs)
     zig_static_library(name = name + "_bitcode", emit_bin = False, emit_llvm_bc = True, **kwargs)
     native.filegroup(name = name + "_bc", srcs = [":" + name + "_bitcode"], output_group = "llvm_bc")
     _zig_thinlto(

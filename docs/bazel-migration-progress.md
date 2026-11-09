@@ -187,7 +187,7 @@ Homebrew Bazelisk is installed. `.bazelversion` selects Bazel 8.4.2. The `justfi
   `i 0 1 2 3 s z`, `i` = inherit). Right: the changes from the template (Delete reverts one), the preview and, under
   it, the command line. Keys: `b` build, `r` run (args field), `B` build in the app (streams Bazel's build events),
   `p` print the command, `y` copy it, `s` save a preset, `ctrl+r` reset. The tests/examples checkboxes run after
-  `b` (`tests` is `zig build test`). Without edited modules the command is `just build <template> [-F …] [-C …]`;
+  `b` (`tests` is `bazel test //:tests`). Without edited modules the command is `just build <template> [-F …] [-C …]`;
   with them it is the raw `bazel build …` line, and saving a preset gives it a `just build <name>` spelling.
 - Presets: `build/bazel/profiles.toml` (committed, shared) and `build/bazel/local-profiles.toml` (gitignored) hold
   `[name]` tables (`extends`, `doc`, `features`, `compression`, `zig_mode`, `compilation_mode`, and

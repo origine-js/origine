@@ -4,6 +4,7 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_oxc",
+    lint_config = "//rust:lints",
     rustc_flags = rust_opt("origine_oxc"),
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
@@ -11,4 +12,9 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(name = "oxc_test", crate = ":origine_oxc")
+rust_test(name = "oxc_test", lint_config = "//rust:lints", crate = ":origine_oxc")
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+exports_files(["include/origine_oxc.h", "src/header_abi.rs"], visibility = ["//build/bazel/contracts:__pkg__"])

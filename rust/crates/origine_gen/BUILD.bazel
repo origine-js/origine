@@ -1,0 +1,16 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+load("//build/bazel:rust_dependencies.bzl", "registry_deps")
+
+# The generators of the cross-language contract files (docs/contracts.md); run by //build/bazel/contracts.
+# Needs libclang at run time: LIBCLANG_PATH and the library as data (see build/bazel/bindgen.bzl).
+rust_binary(
+    name = "origine_gen",
+    lint_config = "//rust:lints",
+    srcs = glob(["src/**/*.rs"]),
+    crate_root = "src/main.rs",
+    deps = registry_deps("origine_gen"),
+    visibility = ["//build/bazel/contracts:__pkg__"],
+)
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])

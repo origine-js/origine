@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 
 rust_library(
     name = "origine_transport",
+    lint_config = "//rust:lints",
     rustc_flags = rust_opt("origine_transport"),
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
@@ -12,6 +13,7 @@ rust_library(
 
 rust_library(
     name = "testing",
+    lint_config = "//rust:lints",
     crate_name = "origine_transport",
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
@@ -19,4 +21,7 @@ rust_library(
     testonly = True,
 )
 
-rust_test(name = "transport_test", crate = ":origine_transport")
+rust_test(name = "transport_test", lint_config = "//rust:lints", crate = ":origine_transport")
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])

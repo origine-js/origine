@@ -5,6 +5,7 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_repl",
+    lint_config = "//rust:lints",
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     rustc_flags = rust_opt("origine_repl"),
@@ -13,4 +14,9 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(name = "repl_test", crate = ":origine_repl")
+rust_test(name = "repl_test", lint_config = "//rust:lints", crate = ":origine_repl")
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+exports_files(["include/origine_repl.h", "src/header_abi.rs"], visibility = ["//build/bazel/contracts:__pkg__"])

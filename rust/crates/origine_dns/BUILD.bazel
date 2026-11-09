@@ -4,6 +4,7 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_dns",
+    lint_config = "//rust:lints",
     rustc_flags = rust_opt("origine_dns"),
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
@@ -13,6 +14,10 @@ rust_library(
 
 rust_test(
     name = "dns_test",
+    lint_config = "//rust:lints",
     crate = ":origine_dns",
     deps = registry_deps("origine_dns", kind = "dev"),
 )
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])

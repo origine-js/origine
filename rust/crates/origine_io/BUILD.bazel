@@ -3,10 +3,16 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_io",
+    lint_config = "//rust:lints",
     rustc_flags = rust_opt("origine_io"),
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
 )
 
-rust_test(name = "io_test", crate = ":origine_io", link_deps = ["//src:io_native"])
+rust_test(name = "io_test", lint_config = "//rust:lints", crate = ":origine_io", link_deps = ["//src:io_native"])
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+exports_files(["src/sys_gen.rs"], visibility = ["//build/bazel/contracts:__pkg__"])

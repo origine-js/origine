@@ -7,11 +7,14 @@ import pty
 import re
 import select
 import subprocess
+import sys
 import termios
 import time
 
 ANSI = re.compile(rb'\x1b\[[0-9;?]*[A-Za-z]')
-BINARY = str(Path(__file__).resolve().parents[3] / 'zig-out/bin/origine')
+# The binary under test: the first argument, else ORIGINE_BINARY, else the Zig build's output.
+BINARY = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.environ.get('ORIGINE_BINARY') or
+                         str(Path(__file__).resolve().parents[3] / 'zig-out/bin/origine'))
 
 def receive(fd, marker=b'\r\n> ', needle=b''):
     data = b''

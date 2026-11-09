@@ -37,20 +37,17 @@ v8-dev *args:
 patch-v8:
     zig build patch-v8
 
-test:
-    zig build test
+# Every Bazel test (`//:tests`): the Zig suites, Rust crates, contracts and REPL smoke test.
+test *args:
+    bazel test {{args}} //:tests
 
-# The networking crates' tests (origine_tls, origine_h2, origine_dns). origine_h2 links the Zig-built nghttp2;
-# rustls links the Zig-built AWS-LC (docs/aws-lc.md).
-test-net:
-    cd lib/nghttp2 && zig build -Doptimize=ReleaseFast -p ../../zig-out/nghttp2
-    zig build aws-lc-prefix
-    cd rust && ORIGINE_NGHTTP2_LIB="$PWD/../zig-out/nghttp2/lib" ORIGINE_AWS_LC_PREFIX="$PWD/../zig-out" cargo test --offline --locked -p origine_tls -p origine_h2 -p origine_dns
+# The networking crates' tests (origine_tls, origine_h2, origine_dns); h2 links nghttp2 and rustls links AWS-LC, both built by Bazel.
+test-net *args:
+    bazel test {{args}} //rust/crates/origine_tls:tls_test //rust/crates/origine_h2:h2_test //rust/crates/origine_dns:dns_test
 
 # Exercise the REPL in a real pseudo-terminal (Tab, suggestions, history, colors).
-test-repl:
-    zig build
-    uv run --no-project src/repl/tests/terminal_smoke.py
+test-repl *args:
+    bazel test {{args}} //src:repl_terminal_smoke
 
 # Everything CI-style: cross-language contracts, Rust lints + Miri, then formatting and JS/TS lint.
 check: check-contracts check-rust check-format check-types check-size
@@ -61,22 +58,19 @@ js_paths := "bench examples src/js src/repl"
 typescript := "typescript@7.0.2"
 tsc := typescript
 
-# Rust: clippy with warnings denied (every `unsafe` needs a `// SAFETY:` comment, enforced by
+# Rust: clippy with warnings denied (`--config=clippy` in .bazelrc, over every local crate; Cargo's [workspace.lints]
+# are applied through //rust:lints: every `unsafe` needs a `// SAFETY:` comment, enforced by
 # clippy::undocumented_unsafe_blocks and friends in rust/Cargo.toml) and Miri over the crates'
-# tests. origine_api (the V8 glue) cannot run under Miri because it links V8; its pure-Rust logic
+# tests (still Cargo). origine_api (the V8 glue) cannot run under Miri because it links V8; its pure-Rust logic
 # lives in origine_api_core, which is Miri-tested. Miri runs origine_io against its pure-Rust fake of the C API (cfg(miri)).
 check-rust:
-    # Through zig: the `v8` crate's build script needs the V8_ZIG_* environment (rust/scripts/cargo-env.py).
-    zig build clippy -Drust_cargo_offline=true
+    bazel build --config=clippy //rust/... //rust/crates/origine_api:api_test
     cd rust && MIRIFLAGS="-Zmiri-disable-isolation" cargo miri test --offline --locked -p origine_io -p origine_oxc -p origine_repl -p origine_api_core -p origine_api_fs -p origine_api_macros
 
-# The default release build stays within the binary budget (docs/http-design.md): 70 MB, stripped
-# (Bun's size). `limit` is in MB (10^6 bytes). Builds into zig-out/size-check, not the install prefix.
+# The default release build (release-balanced) stays within the binary budget (docs/http-design.md): 70 MB, stripped
+# (Bun's size). `limit` is in MB (10^6 bytes). Other profile: `uv run --script build/bazel/build.py check-size release-small`.
 check-size limit="70":
-    zig build -Doptimize=small -Drust_cargo_offline=true -p zig-out/size-check
-    cp zig-out/size-check/bin/origine zig-out/size-check/origine.stripped
-    strip -S -x zig-out/size-check/origine.stripped
-    size=$(wc -c < zig-out/size-check/origine.stripped); echo "origine (small, stripped): $size bytes"; test "$size" -le $(( {{limit}} * 1000000 ))
+    uv run --script build/bazel/build.py check-size --limit {{limit}}
 
 # Formatting (rustfmt, zig fmt, oxfmt) and JS/TS lint (oxlint, configured in .oxlintrc.json).
 check-format:
@@ -88,16 +82,15 @@ check-format:
 # Regenerate the committed files derived from another language's declarations (bindgen over the C
 # headers, errno table and oxc ABI check from Zig). See docs/contracts.md.
 gen-contracts:
-    uv run --no-cache --script rust/scripts/contracts.py gen
+    bazel run //build/bazel/contracts:gen
 
 # Fail when a generated contract file is stale, or when Zig/C/Rust declarations of the same ABI
-# differ: regenerates into a temp tree and diffs, compiles the Zig-generated oxc check with clang,
-# checks exported symbol prefixes, and runs the Zig test that compares c_api.zig, op.zig and
-# backend.zig with origine_io.h. (The Rust-side comparisons are compile-time checks in
-# `check-rust`.)
+# differ: regenerates (Bazel actions) and diffs, compiles the Zig-generated C checks against the
+# headers, checks exported symbol prefixes and registered natives, and runs the Zig tests that compare
+# c_api.zig, op.zig and backend.zig with origine_io.h. (The Rust-side comparisons are compile-time
+# checks in `check-rust`.)
 check-contracts:
-    uv run --no-cache --script rust/scripts/contracts.py check
-    zig build test-io -Dtypescript=false
+    bazel test //build/bazel/contracts:contracts //:test-io
 
 # TypeScript: the declarations of `types/` (@origine/types) against their own tests (positive cases and
 # `@ts-expect-error` negatives), the examples and benchmarks that run on origine, and a check that
@@ -114,9 +107,16 @@ format:
     zig fmt build.zig src
     vpx {{oxfmt}} {{js_paths}}
 
-# Bazel (migration in progress; docs/bazel-migration-progress.md). `build`, `run`, `show` and
-# `examples` above use Bazel; the Zig build remains for `test`, `check*`, `build-v8`, `v8-dev` and
-# `patch-v8` until cutover (release ThinLTO, size and startup gates).
+# Bazel (migration in progress; docs/bazel-migration-progress.md). Everything above uses Bazel except
+# `build-v8`, `v8-dev`, `patch-v8` (the Zig/GN V8 build) and until cutover.
+
+# Editor support (Zed; docs/editor.md). rust-analyzer reads rust-project.json (every local crate, proc macros and
+# generated sources through Bazel); ZLS reads .zls/build_config.json (the Zig modules) through zls.json.
+rust-project *args:
+    bazel run @rules_rust//tools/rust_analyzer:gen_rust_project -- {{args}} //rust/...
+
+zls:
+    python3 build/bazel/zls/write_config.py
 
 # Fetch the pinned V8 source and apply its patch series, without compiling it; prints where it is.
 bazel-patch-v8:

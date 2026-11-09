@@ -1,0 +1,154 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@origine_macos_sdk//:sdk_root.bzl", "LIBCLANG_DIR")
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load(":rustfmt.bzl", "rustfmt_files", "rustfmt_tool")
+
+# Cross-language contract files (docs/contracts.md). Each generated file is built here and compared with
+# the committed one (`bazel test //build/bazel/contracts:contracts`, `just check-contracts`); `bazel run
+# //build/bazel/contracts:gen` (`just gen-contracts`) writes them into the checkout.
+
+# The Zig half: errno table and TypeScript errno types, and the C files that check the Zig ABI
+# declarations (oxc, repl, api) against the headers.
+ZIG_GENERATED = [
+    "rust/crates/origine_api_core/src/errno_table.rs",
+    "types/generated/errno.d.ts",
+    "src/api/transform/oxc_abi_check.c",
+    "src/api/api_abi_check.c",
+    "src/repl/repl_abi_check.c",
+]
+
+# The bindgen half (origine_gen over the C headers): mode -> (header, output).
+BINDGEN = {
+    "io-sys": ("//src:io/include/origine_io.h", "rust/crates/origine_io/src/sys_gen.rs"),
+    "oxc-abi": ("//rust/crates/origine_oxc:include/origine_oxc.h", "rust/crates/origine_oxc/src/header_abi.rs"),
+    "repl-abi": ("//rust/crates/origine_repl:include/origine_repl.h", "rust/crates/origine_repl/src/header_abi.rs"),
+    "api-abi": ("//rust/crates/origine_api:include/origine_api.h", "rust/crates/origine_api/src/abi_gen.rs"),
+}
+
+GENERATED = ZIG_GENERATED + [out for _, out in BINDGEN.values()]
+
+# Each generated file's committed twin as a label.
+COMMITTED = {
+    "rust/crates/origine_api_core/src/errno_table.rs": "//rust/crates/origine_api_core:src/errno_table.rs",
+    "types/generated/errno.d.ts": "//types:generated/errno.d.ts",
+    "src/api/transform/oxc_abi_check.c": "//src:api/transform/oxc_abi_check.c",
+    "src/api/api_abi_check.c": "//src:api/api_abi_check.c",
+    "src/repl/repl_abi_check.c": "//src:repl/repl_abi_check.c",
+    "rust/crates/origine_io/src/sys_gen.rs": "//rust/crates/origine_io:src/sys_gen.rs",
+    "rust/crates/origine_oxc/src/header_abi.rs": "//rust/crates/origine_oxc:src/header_abi.rs",
+    "rust/crates/origine_repl/src/header_abi.rs": "//rust/crates/origine_repl:src/header_abi.rs",
+    "rust/crates/origine_api/src/abi_gen.rs": "//rust/crates/origine_api:src/abi_gen.rs",
+}
+
+# bindgen's formatter, with the checkout's rustfmt.toml.
+rustfmt_tool(
+    name = "rustfmt",
+    config = "//rust:rustfmt.toml",
+)
+
+rustfmt_files(
+    name = "rustfmt_files",
+    config = "//rust:rustfmt.toml",
+)
+
+# gen_contracts writes the five files under the directory it is given, at their repository paths; the Rust one
+# is then formatted the way `cargo fmt` keeps the committed file.
+genrule(
+    name = "zig_generated",
+    outs = ZIG_GENERATED,
+    cmd = "$(execpath //src:gen_contracts) $(RULEDIR) && $(execpath :rustfmt) --edition 2024 $(RULEDIR)/rust/crates/origine_api_core/src/errno_table.rs",
+    tools = ["//src:gen_contracts", ":rustfmt", ":rustfmt_files"],
+)
+
+# bindgen needs libclang (LIBCLANG_PATH) and formats with RUSTFMT.
+[
+    genrule(
+        name = "generate_" + mode,
+        srcs = [header, "@origine_macos_sdk//:libclang.dylib"],
+        outs = [out],
+        cmd = "LIBCLANG_PATH={} RUSTFMT=$(execpath :rustfmt) $(execpath //rust/crates/origine_gen) {} $(location {}) $@".format(LIBCLANG_DIR, mode, header),
+        tools = [":rustfmt", ":rustfmt_files", "//rust/crates/origine_gen"],
+    )
+    for mode, (header, out) in BINDGEN.items()
+]
+
+[
+    diff_test(
+        name = "fresh_" + path.replace("/", "_"),
+        file1 = COMMITTED[path],
+        file2 = path,
+        failure_message = "{} is stale; run `just gen-contracts` and commit the result".format(path),
+    )
+    for path in GENERATED
+]
+
+# gen mode: `bazel run //build/bazel/contracts:gen` copies every generated file over the committed one.
+py_binary(
+    name = "gen",
+    srcs = ["gen.py"],
+    main = "gen.py",
+    args = ["$(rootpath {})={}".format(path, path) for path in GENERATED],
+    data = GENERATED,
+)
+
+# The Zig-generated C files against the headers (surfaces B, C, E, G): they must compile (syntax and the
+# static assertions). Clang syntax check only in spirit: a cc_library compiles them with the toolchain's clang.
+[
+    cc_library(
+        name = "abi_check_" + name,
+        srcs = [source],
+        hdrs = [header],
+        copts = ["-I" + include],
+    )
+    for name, source, header, include in [
+        ("oxc", "//src:api/transform/oxc_abi_check.c", "//rust/crates/origine_oxc:include/origine_oxc.h", "rust/crates/origine_oxc/include"),
+        ("repl", "//src:repl/repl_abi_check.c", "//rust/crates/origine_repl:include/origine_repl.h", "rust/crates/origine_repl/include"),
+        ("api", "//src:api/api_abi_check.c", "//rust/crates/origine_api:include/origine_api.h", "rust/crates/origine_api/include"),
+    ]
+]
+
+build_test(
+    name = "abi_check_test",
+    targets = [":abi_check_oxc", ":abi_check_repl", ":abi_check_api"],
+)
+
+# Surface F: every #[no_mangle] fn starts with one of build/bazel/exports.bzl's prefixes.
+py_test(
+    name = "check_exports",
+    srcs = ["//rust/scripts:check-exports.py"],
+    main = "check-exports.py",
+    data = ["//build/bazel:exports.bzl"] + [
+        "//rust:rust_sources",
+        "//rust/crates/origine_alloc:rust_sources",
+        "//rust/crates/origine_api:rust_sources",
+        "//rust/crates/origine_api_core:rust_sources",
+        "//rust/crates/origine_api_fs:rust_sources",
+        "//rust/crates/origine_api_macros:rust_sources",
+        "//rust/crates/origine_dns:rust_sources",
+        "//rust/crates/origine_gen:rust_sources",
+        "//rust/crates/origine_h2:rust_sources",
+        "//rust/crates/origine_io:rust_sources",
+        "//rust/crates/origine_oxc:rust_sources",
+        "//rust/crates/origine_repl:rust_sources",
+        "//rust/crates/origine_tls:rust_sources",
+        "//rust/crates/origine_transport:rust_sources",
+    ],
+)
+
+# Surface B: the natives the Rust registry declares are exactly the ones the glue uses.
+py_test(
+    name = "check_natives",
+    srcs = ["//rust/scripts:check-natives.py"],
+    main = "check-natives.py",
+    data = ["//rust/crates/origine_api:rust_sources", ":glue"],
+)
+
+# src/js/glue, as //src exports it.
+alias(name = "glue", actual = "//src:glue_js")
+
+test_suite(
+    name = "contracts",
+    tests = [":abi_check_test", ":check_exports", ":check_natives"] + [":fresh_" + path.replace("/", "_") for path in GENERATED],
+)

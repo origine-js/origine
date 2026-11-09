@@ -5,27 +5,31 @@
 # ///
 """CONTRACT (docs/contracts.md, surface F): every `#[no_mangle]` / `#[unsafe(no_mangle)]` fn in the
 Rust crates must have a name starting with a prefix that rust/build.zig keeps global
-(`kept_symbol_prefixes`); anything else is hidden by the pre-link step and Zig cannot call it.
+(`KEPT_SYMBOL_PREFIXES` in build/bazel/exports.bzl); anything else is hidden by the pre-link step and Zig cannot call it.
 (origine_api_macros only generates `origine_api_native_*` items.) The prefixes are read from
-rust/build.zig so there is one list.
+build/bazel/exports.bzl (run by Bazel as //build/bazel/contracts:check_exports).
 
 usage: check-exports.py   (from anywhere; prints violations, exits 1 if any)
 """
 
+import ast
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+# Not resolve(): under Bazel this is the runfiles tree, whose symlinks must not lead back to the source tree.
+ROOT = Path(__file__).absolute().parent.parent.parent
 
-PREFIXES = re.compile(r"^const kept_symbol_prefixes = .*\{(.*)\};$", re.MULTILINE)
 NO_MANGLE = re.compile(r"^\s*#\[(unsafe\()?no_mangle")
 FN = re.compile(r"fn ([A-Za-z_0-9]+)")
 
 
 def kept_prefixes() -> list[str]:
-    match = PREFIXES.search((ROOT / "rust" / "build.zig").read_text())
-    return re.findall(r'"([^"]+)"', match.group(1)) if match else []
+    tree = ast.parse((ROOT / "build" / "bazel" / "exports.bzl").read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "KEPT_SYMBOL_PREFIXES" for t in node.targets):
+            return list(ast.literal_eval(node.value))
+    return []
 
 
 def sources() -> list[Path]:
@@ -44,7 +48,7 @@ def sources() -> list[Path]:
 def main() -> int:
     prefixes = kept_prefixes()
     if not prefixes:
-        print("check-exports: kept_symbol_prefixes not found in rust/build.zig", file=sys.stderr)
+        print("check-exports: KEPT_SYMBOL_PREFIXES not found in build/bazel/exports.bzl", file=sys.stderr)
         return 2
     bad = False
     for path in sources():

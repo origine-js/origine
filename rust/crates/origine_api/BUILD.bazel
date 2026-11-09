@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//build/bazel:features.bzl", "if_feature")
 load("//build/bazel:rust_dependencies.bzl", "registry_deps")
 load("//build/bazel:opt.bzl", "rust_opt")
@@ -6,6 +6,7 @@ load("//build/bazel:opt.bzl", "rust_opt")
 # No rust_test: the crate links V8 (its pure-Rust logic is tested in origine_api_core).
 rust_library(
     name = "origine_api",
+    lint_config = "//rust:lints",
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     rustc_flags = rust_opt("origine_api"),
@@ -22,4 +23,19 @@ rust_library(
            if_feature("networking", ["//rust/crates/origine_transport"]) + registry_deps("origine_api"),
     proc_macro_deps = ["//rust/crates/origine_api_macros"],
     visibility = ["//visibility:public"],
+)
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+exports_files(["include/origine_api.h", "src/abi_gen.rs"], visibility = ["//build/bazel/contracts:__pkg__"])
+
+# Lint-only: clippy sees the cfg(test) code (`just check-rust` names it, `manual` keeps it out of wildcards). It is
+# never run: it would link V8, and the pure-Rust logic is tested in origine_api_core.
+rust_test(
+    name = "api_test",
+    lint_config = "//rust:lints",
+    crate = ":origine_api",
+    crate_features = if_feature("tls", ["tls"]) + if_feature("http", ["http"]) + if_feature("dns", ["dns"]),
+    tags = ["manual"],
 )

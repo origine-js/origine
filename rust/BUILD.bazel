@@ -1,8 +1,20 @@
+load("@rules_rust//cargo:defs.bzl", "extract_cargo_lints")
 load("@rules_rust//rust:defs.bzl", "rust_static_library")
 load("//build/bazel:features.bzl", "if_feature")
 load("//build/bazel:opt.bzl", "rust_opt")
 
 exports_files(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"])
+
+# Cargo's `[workspace.lints]` (Cargo.toml: unsafe_op_in_unsafe_fn, the clippy unsafe-documentation lints, all
+# deny), read from the manifest of `origine_native` (`[lints] workspace = true`) and applied to every local
+# crate through `lint_config`. `bazel build --config=clippy //rust/...` (`just check-rust`) enforces them;
+# the registry crates and the vendored aws-lc ones have none, as under `cargo clippy --workspace`.
+extract_cargo_lints(
+    name = "lints",
+    manifest = "Cargo.toml",
+    workspace = "Cargo.toml",
+    visibility = ["//rust:__subpackages__"],
+)
 
 # liborigine_native.a, as Cargo builds it: every Rust crate of the program in one archive with one
 # Rust std, Temporal's (temporal_capi, through rusty_v8) included, and the allocator shim rustc
@@ -12,6 +24,7 @@ rust_static_library(
     name = "origine_native",
     srcs = ["src/lib.rs"],
     crate_root = "src/lib.rs",
+    lint_config = ":lints",
     rustc_flags = rust_opt("origine_native"),
     # Cargo features from //build/bazel/settings (http/tls/dns/quic only forward to origine_api).
     crate_features = if_feature("typescript", ["typescript"]) + if_feature("http", ["http"]) +
@@ -33,3 +46,7 @@ test_suite(
         "//rust/crates/origine_io:io_test",
     ],
 )
+
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+exports_files(["rustfmt.toml"], visibility = ["//build/bazel/contracts:__pkg__"])

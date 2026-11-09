@@ -7,7 +7,7 @@
 natives the Rust registry declares (`#[native(path = "namespace.name")]` in
 rust/crates/origine_api, and the class installers of `#[class(path = "namespace.Class")]`).
   - every registered `namespace.name` is referenced in the glue (as `native.ns.name`, or `ops.name`
-    for the async fs ops, which glue/fs.js reaches through `makeAsyncOps(native.fsAsync, ..)`);
+    or `file("name", ..)`/`dir("name", ..)` for the async fs ops, which glue/fs.js reaches through `makeAsyncOps(native.fsAsync, ..)`);
   - every `native.<registered namespace>.<name>` the glue mentions is registered.
 
 usage: check-natives.py   (from anywhere; prints violations, exits 1 if any)
@@ -17,7 +17,8 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+# Not resolve(): under Bazel this is the runfiles tree, whose symlinks must not lead back to the source tree.
+ROOT = Path(__file__).absolute().parent.parent.parent
 API = ROOT / "rust" / "crates" / "origine_api" / "src"
 GLUE = ROOT / "src" / "js" / "glue"
 
@@ -55,6 +56,8 @@ def main() -> int:
             re.search(rf"native\.{namespace}\.{name}\b", line)
             or re.search(rf"\bops\.{name}\b", line)
             or re.search(rf"^\s*\.{name}\(", line)
+            # glue/fs.js names the async ops as strings: file("fileRead", ...), dir("openDir", ...)
+            or re.search(rf"\b(?:file|dir)\(['\"]{name}['\"]", line)
             for line in lines
         )
         if not used:

@@ -21,6 +21,8 @@ const V8 = struct {
 /// Linux objcopy patterns are both generated from this one list. Every `#[no_mangle]` item of the
 /// Rust crates must start with one of these (`just check-contracts` greps for violations); the
 /// first prefix is origine's own C ABI (`origine_oxc_*`, `origine_api_*`, `origine_api_native_*`).
+/// The list's home is `KEPT_SYMBOL_PREFIXES` in build/bazel/exports.bzl, which check-exports.py reads;
+/// this copy goes away with this file at the cutover, so keep the two equal until then.
 const kept_symbol_prefixes = [_][]const u8{ "origine_", "crdtp__", "v8_inspector__", "rusty_v8_RustObj_", "v8__ValueSerializer__Delegate__", "v8__ValueDeserializer__Delegate__" };
 
 pub fn build(b: *std.Build) void {

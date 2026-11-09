@@ -3,6 +3,7 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_api_fs",
+    lint_config = "//rust:lints",
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     rustc_flags = rust_opt("origine_api_fs"),
@@ -10,4 +11,7 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(name = "fs_test", crate = ":origine_api_fs")
+rust_test(name = "fs_test", lint_config = "//rust:lints", crate = ":origine_api_fs")
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])

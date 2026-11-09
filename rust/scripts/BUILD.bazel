@@ -1,0 +1,4 @@
+exports_files(
+    ["check-exports.py", "check-natives.py"],
+    visibility = ["//build/bazel/contracts:__pkg__"],
+)

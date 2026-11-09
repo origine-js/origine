@@ -3,10 +3,14 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_alloc",
+    lint_config = "//rust:lints",
     rustc_flags = rust_opt("origine_alloc"),
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
 )
 
-rust_test(name = "alloc_test", crate = ":origine_alloc", link_deps = ["@origine_mimalloc//:mimalloc"])
+rust_test(name = "alloc_test", lint_config = "//rust:lints", crate = ":origine_alloc", link_deps = ["@origine_mimalloc//:mimalloc"])
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])

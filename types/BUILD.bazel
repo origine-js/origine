@@ -1,0 +1,2 @@
+# The package of the generated declarations (types/generated), for the contract checks.
+exports_files(glob(["generated/*"]), visibility = ["//build/bazel/contracts:__pkg__"])

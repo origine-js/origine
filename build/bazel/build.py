@@ -22,6 +22,7 @@ every C/C++ library, `c_<library>`), one per feature and one per compression opt
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -194,6 +195,38 @@ def examples(
     raise typer.Exit(run_examples(request, timeout))
 
 
+@app.command("check-size")
+def check_size(
+    words: WordsArg = None,
+    feature_profile: FeatureProfileOpt = None,
+    feature: FeatureOpt = None,
+    compression: CompressionOpt = None,
+    limit: Annotated[float, typer.Option(help="budget in MB (10^6 bytes) of the stripped binary (docs/http-design.md)")] = 70,
+) -> None:
+    """Build (default profile release-balanced), strip a copy (`strip -S -x`) and fail when it is over --limit MB."""
+    request = make_request(words or ["release-balanced"], feature_profile, feature, compression)
+    if code := build_request(request):
+        raise typer.Exit(code)
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "origine"
+        shutil.copyfile(BINARY, copy)  # follows the bazel-bin symlink; the copy is writable
+        raw = copy.stat().st_size
+        if code := subprocess.call(["/usr/bin/strip", "-S", "-x", copy]):
+            raise typer.Exit(code)
+        size = copy.stat().st_size
+    ok = size <= limit * 1_000_000
+    table = Table(show_header=False, box=ROUNDED, border_style="dim", padding=(0, 1))
+    table.add_column(style="bold cyan", no_wrap=True)
+    table.add_column()
+    table.add_row("profile", f"[bold green]{request.build.name}[/]")
+    table.add_row("built", f"{raw:,} bytes  [dim]{raw / 1e6:.2f} MB[/]")
+    table.add_row("stripped", f"{size:,} bytes  [dim]{size / 1e6:.2f} MB (strip -S -x)[/]")
+    table.add_row("limit", f"{limit:g} MB  [dim]{size / (limit * 1e6):.0%} used[/]")
+    console.print(table)
+    console.print(f"[bold green]✓ within budget[/]" if ok else f"[bold red]✗ over budget by {(size - limit * 1e6) / 1e6:.2f} MB[/]")
+    raise typer.Exit(0 if ok else 1)
+
+
 def run_examples(request: Request, timeout: int) -> int:
     """Runs every examples/**/init.{js,ts} on the built binary; prints the failures. Returns the exit code."""
     inits = sorted(p for p in (ROOT / "examples").rglob("init.*") if p.suffix in (".js", ".ts"))
@@ -305,7 +338,7 @@ def interactive() -> None:
     if outcome.action == "run":
         raise typer.Exit(subprocess.call([BINARY, *outcome.args]))
     if "tests" in outcome.checks:
-        code = subprocess.call(["zig", "build", "test"], cwd=ROOT) or code
+        code = bazel("test", *TAIL, "//:tests") or code
     if "examples" in outcome.checks:
         code = run_examples(request, 30) or code
     raise typer.Exit(code)

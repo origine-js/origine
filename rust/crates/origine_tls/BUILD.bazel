@@ -4,6 +4,7 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_tls",
+    lint_config = "//rust:lints",
     rustc_flags = rust_opt("origine_tls"),
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
@@ -13,6 +14,7 @@ rust_library(
 
 rust_library(
     name = "testing",
+    lint_config = "//rust:lints",
     crate_name = "origine_tls",
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
@@ -23,7 +25,11 @@ rust_library(
 
 rust_test(
     name = "tls_test",
+    lint_config = "//rust:lints",
     crate = ":testing",
     deps = registry_deps("origine_tls", kind = "dev"),
     link_deps = ["//lib/aws-lc:aws_lc_crypto"],
 )
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])

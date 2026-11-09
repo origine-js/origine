@@ -1,9 +1,12 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
-load("@rules_zig//zig:defs.bzl", "zig_configure", "zig_library", "zig_static_library", "zig_test")
+load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_configure", "zig_library", "zig_static_library", "zig_test")
 load("//build/bazel:features.bzl", "FEATURES", "if_feature")
 load("//build/bazel:opt.bzl", "zig_opt")
 load("//build/bazel:zig_lto.bzl", "zig_lto_library")
 load("//build/bazel:zig_options.bzl", "zig_options")
+load("//build/bazel:zig_test.bzl", "zig_native_test")
 
 zig_library(
     name = "safe",
@@ -26,6 +29,7 @@ zig_library(
 # Tests compile their module as the test root: rules_zig's mode, not the critical `-O` of the module.
 zig_test(
     name = "io_test",
+    visibility = ["//build/bazel/zls:__pkg__"],
     main = "io/io.zig",
     srcs = glob(["io/**/*.zig"]),
     extra_srcs = glob(["io/include/**"]),
@@ -62,6 +66,7 @@ alias(
 
 zig_test(
     name = "safe_test",
+    visibility = ["//build/bazel/zls:__pkg__"],
     main = "safe.zig",
 )
 
@@ -161,6 +166,7 @@ _NATIVE_DEPS = [
 
 zig_lto_library(
     name = "snapshot_tool_main",
+    native_visibility = ["//build/bazel/zls:__pkg__"],
     module = "snapshot_tool_main",
     main = "snapshot_tool.zig",
     deps = _HOST_DEPS,
@@ -215,6 +221,7 @@ zig_static_library(
 
 zig_lto_library(
     name = "origine_main",
+    native_visibility = ["//build/bazel/zls:__pkg__"],
     module = "origine_main",
     main = "main.zig",
     deps = _HOST_DEPS,
@@ -227,4 +234,63 @@ cc_binary(
     name = "origine",
     deps = [":origine_main", ":snapshot_provider"] + _NATIVE_DEPS,
     visibility = ["//visibility:public"],
+)
+
+# The generator of the committed cross-language contract files (`gen_contracts.zig <repo root>`);
+# relative imports only.
+zig_binary(
+    name = "gen_contracts",
+    main = "gen_contracts.zig",
+    srcs = glob(["api/**/*.zig"]) + glob(["repl/**/*.zig"]),
+    visibility = ["//visibility:public"],
+)
+
+# The managed runtime's tests (src/tests.zig), as build.zig's `test` step: one process, the
+# program's native libraries linked.
+zig_native_test(
+    name = "managed_test",
+    unconfigured_visibility = ["//build/bazel/zls:__pkg__"],
+    main = "tests.zig",
+    srcs = glob(["tests/**/*.zig"]),
+    deps = [
+        ":engine",
+        ":io",
+        ":managed",
+        ":origine_config",
+        "//lib/lz4",
+        "//lib/mimalloc",
+        "//lib/v8_zig:diagnostics",
+        "//lib/v8_zig:util",
+        "//lib/v8_zig:v8",
+    ],
+    native_deps = _NATIVE_DEPS,
+)
+
+# The REPL on a pseudo-terminal: prompt, editing, colors, piped input.
+py_test(
+    name = "repl_terminal_smoke",
+    srcs = ["repl/tests/terminal_smoke.py"],
+    main = "repl/tests/terminal_smoke.py",
+    args = ["$(rootpath :origine)"],
+    data = [":origine"],
+)
+
+# Sources the contract checks (//build/bazel/contracts) read.
+exports_files(
+    ["io/include/origine_io.h", "api/transform/oxc_abi_check.c", "api/api_abi_check.c", "repl/repl_abi_check.c"],
+    visibility = ["//build/bazel/contracts:__pkg__"],
+)
+
+filegroup(
+    name = "glue_js",
+    srcs = glob(["js/glue/**"]),
+    visibility = ["//build/bazel/contracts:__pkg__"],
+)
+
+# Startup cost: the program's dyld graph is libSystem alone (see the script).
+sh_test(
+    name = "dylibs_test",
+    srcs = ["tests/dylibs_test.sh"],
+    args = ["$(rootpath :origine)"],
+    data = [":origine"],
 )

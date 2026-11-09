@@ -4,6 +4,7 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 rust_library(
     name = "origine_h2",
+    lint_config = "//rust:lints",
     rustc_flags = rust_opt("origine_h2"),
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
@@ -13,8 +14,12 @@ rust_library(
 
 rust_test(
     name = "h2_test",
+    lint_config = "//rust:lints",
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     deps = ["//rust/crates/origine_transport:testing", "//rust/crates/origine_tls:testing"] + registry_deps("origine_h2", kind = "dev"),
     link_deps = ["@origine_nghttp2//:nghttp2", "//lib/aws-lc:aws_lc_crypto"],
 )
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])

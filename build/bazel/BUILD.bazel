@@ -29,3 +29,10 @@ zig_static_library(
 )
 
 exports_files(["exports.bzl"], visibility = ["//build/bazel/contracts:__pkg__"])
+
+# The V8 overlay patches (build/bazel/patches/v8), part of the builtin PGO profile's configuration.
+filegroup(
+    name = "v8_overlay_patches",
+    srcs = glob(["patches/v8/*.patch"]),
+    visibility = ["//build/bazel/pgo:__pkg__"],
+)

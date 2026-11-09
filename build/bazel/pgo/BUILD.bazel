@@ -1,0 +1,58 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+# Builtin PGO (docs: lib/v8_zig/docs/builtin-pgo.md). `bazel build --@v8//:v8_builtins_profiling_log_file=
+# //build/bazel/pgo:google_profile` gives mksnapshot Google's profile (build/bazel/model.py does for release).
+alias(
+    name = "google_profile",
+    actual = "@origine_v8_pgo_x64//file",
+    visibility = ["//visibility:public"],
+)
+
+exports_files(["check_meta.py"])
+
+# Google's profile is for the V8 commit MODULE.bazel pins (the metadata names its source revision).
+py_test(
+    name = "meta_test",
+    srcs = ["check_meta.py"],
+    main = "check_meta.py",
+    args = ["$(rootpath @origine_v8_pgo_meta//file)", "$(rootpath //:MODULE.bazel)"],
+    data = ["@origine_v8_pgo_meta//file", "//:MODULE.bazel"],
+)
+
+# Google's profile with the 16 configuration-matched records merged in (macOS arm64; the training is
+# lib/v8_zig/build-tools/scripts/train-pgo.py). mksnapshot reads it with --zig-custom-builtin-pgo and
+# --abort-on-bad-builtin-profile-data (V8 patch 0010): a graph that no longer matches fails the build.
+genrule(
+    name = "custom_profile",
+    srcs = [
+        "@origine_v8_pgo_x64//file",
+        "//lib/v8_zig/build-tools/pgo:bazel_mac_arm64_profile",
+    ],
+    outs = ["origine-mac-arm64.profile"],
+    cmd = "$(location //lib/v8_zig/build-tools/scripts:merge_pgo) $(SRCS) $@",
+    tools = ["//lib/v8_zig/build-tools/scripts:merge_pgo"],
+    visibility = ["//visibility:public"],
+)
+
+# The measured profile is for this configuration: the manifest records V8's patches and Bazel options.
+py_test(
+    name = "profile_test",
+    srcs = ["check_profile.py"],
+    main = "check_profile.py",
+    args = [
+        "$(rootpath //lib/v8_zig/build-tools/pgo:bazel_mac_arm64_manifest)",
+        "$(rootpath //lib/v8_zig/build-tools/pgo:bazel_mac_arm64_profile)",
+        "$(rootpath //:MODULE.bazel)",
+        "$(rootpath //:.bazelrc)",
+        "$(rootpaths //lib/v8_zig/build-tools/patches:v8_patches)",
+        "$(rootpaths //build/bazel:v8_overlay_patches)",
+    ],
+    data = [
+        "//:.bazelrc",
+        "//:MODULE.bazel",
+        "//build/bazel:v8_overlay_patches",
+        "//lib/v8_zig/build-tools/pgo:bazel_mac_arm64_manifest",
+        "//lib/v8_zig/build-tools/pgo:bazel_mac_arm64_profile",
+        "//lib/v8_zig/build-tools/patches:v8_patches",
+    ],
+)

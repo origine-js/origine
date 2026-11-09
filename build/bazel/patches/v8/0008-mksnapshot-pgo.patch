@@ -1,0 +1,101 @@
+diff --git a/bazel/defs.bzl b/bazel/defs.bzl
+--- a/bazel/defs.bzl
++++ b/bazel/defs.bzl
+@@ -388,6 +388,15 @@
+         "--embedded_src",
+         outs[1].path,
+     ] + ctx.attr.args
++
++    # Builtin PGO (GN: v8_builtins_profiling_log_file): the profile named by
++    # --@v8//:v8_builtins_profiling_log_file, if any. Downstream context layout and
++    # builtin removals change graphs, so incompatible entries warn and are discarded.
++    profile = ctx.files.profile
++    if profile:
++        arguments += ["--turbo-profiling-input", profile[0].path, "--warn-about-builtin-profile-data"]
++        if ctx.attr.custom_pgo:
++            arguments += ["--zig-custom-builtin-pgo", "--abort-on-bad-builtin-profile-data"]
+     if prefix != "icu":
+         ctx.actions.run(
+             outputs = outs,
+@@ -394,3 +403,4 @@
++            inputs = profile,
+             mnemonic = "V8Mksnapshot",
+             arguments = arguments,
+             executable = ctx.executable.tool,
+@@ -402,7 +412,7 @@
+         stage = ctx.actions.declare_directory(prefix + "/mksnapshot-stage")
+         ctx.actions.run_shell(
+             outputs = outs + [stage],
+-            inputs = [ctx.file._icu_data],
++            inputs = [ctx.file._icu_data] + profile,
+             tools = [ctx.executable.tool],
+             mnemonic = "V8Mksnapshot",
+             arguments = [ctx.executable.tool.path, ctx.file._icu_data.path, stage.path] + arguments,
+@@ -425,6 +435,9 @@
+             cfg = "target",
+         ),
+         "target_os": attr.string(mandatory = True),
++        # Empty (an empty filegroup) unless --@v8//:v8_builtins_profiling_log_file names a profile.
++        "profile": attr.label(default = "@v8//:v8_builtins_profiling_log_file", allow_files = True),
++        "custom_pgo": attr.bool(default = False),
+         "_icu_data": attr.label(default = "@origine_icu//:common/icudtl.dat", allow_single_file = True),
+         "prefix": attr.string(mandatory = True),
+         "suffix": attr.string(mandatory = True),
+@@ -437,6 +450,10 @@
+         args = args,
+         prefix = "noicu",
+         tool = ":noicu/mksnapshot" + suffix,
++        custom_pgo = select({
++            "@v8//:is_v8_zig_custom_builtin_pgo": True,
++            "//conditions:default": False,
++        }),
+         suffix = suffix,
+         target_os = select({
+             "@v8//bazel/config:is_macos": "mac",
+@@ -449,6 +466,10 @@
+         args = args,
+         prefix = "icu",
+         tool = ":icu/mksnapshot" + suffix,
++        custom_pgo = select({
++            "@v8//:is_v8_zig_custom_builtin_pgo": True,
++            "//conditions:default": False,
++        }),
+         suffix = suffix,
+         target_os = select({
+             "@v8//bazel/config:is_macos": "mac",
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -184,6 +184,21 @@
+     default = True,
+ )
+ 
++# Builtin PGO (GN: v8_builtins_profiling_log_file, v8_zig_custom_builtin_pgo): the profile mksnapshot reads
++# (--turbo-profiling-input), empty by default. The custom flag additionally applies the macOS arm64 overlay
++# (V8 patch 0010) with strict hash checks.
++label_flag(
++    name = "v8_builtins_profiling_log_file",
++    build_setting_default = ":no_builtins_profile",
++)
++
++filegroup(
++    name = "no_builtins_profile",
++    srcs = [],
++)
++
++v8_flag(name = "v8_zig_custom_builtin_pgo")
++
+ # Empty selects the default for the target OS. Set to "gcc" or "cl" when
+ # the C++ toolchain uses a different driver mode.
+ v8_string(name = "v8_metagen_driver_mode")
+@@ -5176,6 +5191,10 @@
+ 
+ v8_binary(
+     name = "d8",
++    deps = select({
++        ":is_v8_enable_temporal_support": ["@origine//build/bazel/temporal:tools"],
++        "//conditions:default": [],
++    }),
+     srcs = [":d8_files"],
+     copts = ["-Wno-implicit-fallthrough"],
+     icu_deps = [":icu/v8"],

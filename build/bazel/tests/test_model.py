@@ -71,6 +71,13 @@ def test_preset_file_roundtrip() -> None:
             m.reload_profiles()
 
 
+def test_pgo_flag() -> None:
+    for name, profile in m.STOCK_PROFILES.items():
+        flags = m.Selection.start(name).request().bazel_flags()
+        assert all(f in flags for f in m.PGO_FLAGS) == name.startswith("release-"), name
+        assert profile.pgo == name.startswith("release-"), name
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):

@@ -7,7 +7,7 @@
 
 Every `https://chromium.googlesource.com/<repository>@<commit>` string in MODULE.bazel is matched by
 repository against the DEPS file of that V8 tag and given its commit; V8 itself gets the tag's commit.
-The Clang archive (`origine_llvm`) moves to the revision DEPS names, with its digest. A repository
+Google's builtin PGO profile (`origine_v8_pgo_*`) moves to the tag's version and digests. The Clang archive (`origine_llvm`) moves to the revision DEPS names, with its digest. A repository
 DEPS no longer lists is an error. Review the diff, then rebuild: the patch series may need updating.
 """
 
@@ -17,6 +17,7 @@ import hashlib
 import json
 import re
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -139,6 +140,28 @@ def main() -> None:
         start, end = llvm.span()
         text = text[:start] + llvm.group(0).replace(llvm.group(1), url).replace(llvm.group(2), sha256(url)) + text[end:]
         changes.add_row("clang (origine_llvm)", old, f"[green]{clang}")
+
+    # Google's profile: by-version/<major.minor.build.patch>, whose metadata names the source revision.
+    header = base64.b64decode(fetch(f"{GOOGLESOURCE}/v8/v8/+/{revision}/include/v8-version.h?format=TEXT")).decode()
+    fields = [re.search(rf"#define V8_{name} (\d+)", header).group(1) for name in ("MAJOR_VERSION", "MINOR_VERSION", "BUILD_NUMBER", "PATCH_LEVEL")]
+    base = "https://storage.googleapis.com/chromium-v8-builtins-pgo/by-version/" + ".".join(fields)
+    try:
+        meta_bytes = fetch(base + "/meta.json")
+    except urllib.error.HTTPError as error:
+        fail(f"no Google builtin PGO profile for V8 {'.'.join(fields)} ({error}); it is published a while after the release")
+    meta = json.loads(meta_bytes)
+    if meta.get("revision") != revision:
+        fail(f"Google's profile metadata is for {meta.get('revision')}, not {revision}")
+    pins = {"origine_v8_pgo_meta": (base + "/meta.json", hashlib.sha256(meta_bytes).hexdigest()), "origine_v8_pgo_x64": (base + "/x64.profile", sha256(base + "/x64.profile"))}
+    for name, (url, digest) in pins.items():
+        entry = re.search(rf'name = "{name}",\n\s+url = "([^"]+)",\n\s+sha256 = "([0-9a-f]+)"', text)
+        if not entry:
+            fail(f"MODULE.bazel: no {name} http_file with url and sha256")
+        if entry.group(1) != url or entry.group(2) != digest:
+            start, end = entry.span()
+            text = text[:start] + entry.group(0).replace(entry.group(1), url).replace(entry.group(2), digest) + text[end:]
+            changes.add_row(f"Google builtin PGO ({name})", entry.group(1).split("/")[-2], f"[green]{'.'.join(fields)}")
+    text = re.sub(r"# Google's builtin PGO profile of V8 \S+", f"# Google's builtin PGO profile of V8 {'.'.join(fields)}", text)
 
     if text == before:
         console.print(f"[green]MODULE.bazel already pins V8 {version}")

@@ -48,8 +48,24 @@ rust.toolchain(
 use_repo(rust, "rust_toolchains")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 git_source = use_repo_rule("//build/bazel:git_source.bzl", "git_source")
 macos_sdk = use_repo_rule("//build/bazel:macos_sdk.bzl", "macos_sdk")
+
+# Google's builtin PGO profile of V8 15.8.30.0 (the version has its fourth component here): what release
+# builds give mksnapshot (--@v8//:v8_builtins_profiling_log_file, //build/bazel/pgo). Its metadata is checked
+# against the pinned V8 commit by //build/bazel/pgo:meta_test. `just bazel-bump-v8` repins both.
+http_file(
+    name = "origine_v8_pgo_meta",
+    url = "https://storage.googleapis.com/chromium-v8-builtins-pgo/by-version/15.8.30.0/meta.json",
+    sha256 = "c2bc0ac35e2c9cfb7c5a1f4bf6db36c61af4da5ba923d174eadf8f1c80b0b555",
+)
+
+http_file(
+    name = "origine_v8_pgo_x64",
+    url = "https://storage.googleapis.com/chromium-v8-builtins-pgo/by-version/15.8.30.0/x64.profile",
+    sha256 = "dba8848e975875672616328a4647251993c80fcbbee6afc37e77377727beaf01",
+)
 
 # V8's Clang, the revision its DEPS names (third_party/llvm-build).
 http_archive(

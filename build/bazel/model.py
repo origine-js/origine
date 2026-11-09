@@ -145,6 +145,8 @@ class BuildProfile(BaseModel):
     # `-Clinker-plugin-lto`, Zig bitcode made a ThinLTO object by Clang) and ld64.lld optimizes them
     # together at the final link, with build.zig's release link options (`LTO_FLAGS`).
     lto: bool = False
+    # V8's builtin PGO: mksnapshot reads Google's profile (//build/bazel/pgo, lib/v8_zig/docs/builtin-pgo.md).
+    pgo: bool = False
     bazel_flags: tuple[str, ...] = ()  # e.g. --copt=-Os
     features: frozenset[str] | None = None  # the profile's own feature set (a preset's); None: the feature profile's
     origin: Literal["stock", "shared", "local"] = "stock"  # where it is defined: here, profiles.toml, local-profiles.toml
@@ -205,13 +207,13 @@ STOCK_PROFILES = {
         profile(
             "release-fast", "everything optimized for speed",
             critical_zig="fast", host_zig="fast", critical_rust="3", host_rust="3",
-            lto=True,
+            lto=True, pgo=True,
         ),
         profile(
             "release-balanced", "balanced between size and performance",
             critical_zig=None, host_zig="small", critical_rust="3", host_rust="s",
             compression=frozenset({"icu"}),
-            lto=True,
+            lto=True, pgo=True,
         ),
         profile(
             "release-small", "release small, release v8, everything else small; engine snapshot and ICU compressed",
@@ -219,7 +221,7 @@ STOCK_PROFILES = {
             v8_zig="fast", v8_rust="3",
             compression=frozenset({"engine-snapshot", "icu"}),
             # C/C++ (V8 included) and the registry crates, which have no per-crate setting.
-            lto=True,
+            lto=True, pgo=True,
         ),
         profile(
             "release-smaller", "release smaller, everything small, including v8",
@@ -227,7 +229,7 @@ STOCK_PROFILES = {
             compression=frozenset({"engine-snapshot", "icu"}),
             # C/C++ (V8 included) and the registry crates, which have no per-crate setting.
             bazel_flags=("--copt=-Os", "--@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=s"),
-            lto=True,
+            lto=True, pgo=True,
         ),
         # # Commented out: no jitless v8 build flag yet
         # profile(
@@ -259,6 +261,14 @@ LTO_FLAGS = (
     "--linkopt=-Wl,-x",
 )
 
+# What `pgo` adds (macOS arm64, the only platform): V8's mksnapshot reads Google's builtin profile with the
+# configuration-matched records merged in, and aborts on a graph that does not match (patch
+# build/bazel/patches/v8/0008; //build/bazel/pgo). Other platforms: `google_profile` without the second flag.
+PGO_FLAGS = (
+    "--@v8//:v8_builtins_profiling_log_file=//build/bazel/pgo:custom_profile",
+    "--@v8//:v8_zig_custom_builtin_pgo=true",
+)
+
 # Names accepted on the command line that stand for another profile.
 PROFILE_ALIASES = {"release": "release-balanced"}
 
@@ -280,6 +290,7 @@ class Request(BaseModel):
         b = self.build
         flags = [f"--compilation_mode={b.compilation_mode}", f"{ZIG_MODE_FLAG}={ZIG_GLOBAL_MODE[b.zig_mode]}", *b.bazel_flags]
         flags += LTO_FLAGS if b.lto else [f"--{OPT}:lto=false"]
+        flags += PGO_FLAGS if b.pgo else []
         flags += [f"--{OPT}:{module}={mode}" for module, mode in (b.zig | b.rust).items()]
         flags += [f"--{OPT}:c_{library}={level}" for library, level in b.c.items()]
         flags += [f"--{SETTINGS}:{name}={str(name in self.features).lower()}" for name in FEATURES]
@@ -346,12 +357,13 @@ def with_levels(
 #     zig_mode = "small"                 # optional
 #     compilation_mode = "opt"           # optional
 #     lto = true                         # optional: else the extended profile's
+#     pgo = true                         # optional: V8 builtin PGO; else the extended profile's
 #     [my-preset.overrides]              # optional: kind:module = level
 #     "c:v8" = "3"
 # ---------------------------------------------------------------------------------------------
 
 PRESET_FILES = (("shared", ROOT / "build/bazel/profiles.toml"), ("local", ROOT / "build/bazel/local-profiles.toml"))
-PRESET_KEYS = {"extends", "doc", "features", "compression", "zig_mode", "compilation_mode", "lto", "overrides"}
+PRESET_KEYS = {"extends", "doc", "features", "compression", "zig_mode", "compilation_mode", "lto", "pgo", "overrides"}
 PRESET_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 PRESET_HEADER = {
     "shared": "# Shared build presets (committed). Saved from `just i`; format: build/bazel/model.py, `PRESET_FILES`.\n",
@@ -392,6 +404,7 @@ def preset_profile(path: Path, origin: str, name: str, table: dict, known: Mappi
             zig_mode=table.get("zig_mode"), compilation_mode=table.get("compilation_mode"),
             features=features, compression=compression, origin=origin,
             **({"lto": bool(table["lto"])} if "lto" in table else {}),
+            **({"pgo": bool(table["pgo"])} if "pgo" in table else {}),
         )
     except ValueError as error:  # pydantic's ValidationError is one
         message = "; ".join(e["msg"].removeprefix("Value error, ") for e in error.errors()) if hasattr(error, "errors") else str(error)

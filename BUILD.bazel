@@ -19,6 +19,10 @@ test_suite(
     tests = [
         ":bootstrap-tests",
         "//build/bazel/contracts:contracts",
+        "//build/bazel/pgo:meta_test",
+        "//build/bazel/pgo:profile_test",
+        "//lib/v8_zig:check_bindings",
+        "//lib/v8_zig:check_generated",
         "//lib/v8_zig:darwin_frameworks_test",
         "//lib/v8_zig:icu_lazy_test",
         "//lib/v8_zig:native_stack_test",
@@ -35,3 +39,6 @@ test_suite(
         "//rust/crates/origine_transport:transport_test",
     ],
 )
+
+# Read by //build/bazel/pgo:meta_test and :profile_test.
+exports_files(["MODULE.bazel", ".bazelrc"], visibility = ["//build/bazel/pgo:__pkg__"])

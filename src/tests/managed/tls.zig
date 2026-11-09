@@ -298,6 +298,8 @@ test "tls: TLS over TLS, over an idle shaped stream, and the io option of a nati
         \\  out.nested = ia.info().alpn === 'inner' && ib.info().alpn === 'inner' && oa.closed && ob.closed && ia.peerAddr.port === listener.localAddr.port;
         \\  const a = ia.pulling(), b = ib.evented();
         \\  const echoed = new Promise(resolve => b.register('data', event => resolve(text(event.buffer()))));
+        \\  // Registrations never keep the host alive: a promise only the handler resolves needs a pending io.run().
+        \\  const running = io.run();
         \\  await a.queued.send(bytes('deep'));
         \\  out.deep = await echoed;
         \\  await b.queued.send(bytes('back'));
@@ -305,6 +307,7 @@ test "tls: TLS over TLS, over an idle shaped stream, and the io option of a nati
         \\  await a.end('write');
         \\  await a.close();
         \\  await b.close();
+        \\  await running;
         \\  // An idle shaped stream is a stream too.
         \\  const second = await pair(api, io);
         \\  const shapedPlain = second.plain.pulling(), shapedAccepted = second.accepted.evented();

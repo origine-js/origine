@@ -12,3 +12,9 @@ __codecache__/
 /examples/**/work/
 /build/bazel/local-profiles.toml
 /build/bazel/__pycache__/
+
+# Generated for editors (just rust-project, just zls): absolute paths.
+/rust-project.json
+/.zls/
+/zls.json
+/.rules_rust_analyzer/

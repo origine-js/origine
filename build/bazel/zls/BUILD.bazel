@@ -1,0 +1,42 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary")
+load("@rules_zig//zig/zls:zls_write_build_config.bzl", "zls_write_build_config")
+
+# ZLS without build.zig (docs/editor.md). rules_zig's `zls_completion` macro also wants a Bazel-managed ZLS
+# toolchain, which has no release for Zig 0.17 yet; this is its first half (the module graph as a ZLS
+# BuildConfig, printed by `bazel run :print_build_config`) for the ZLS you install yourself, which `just zls-config`
+# points at `build_runner.zig` (a ZLS build runner that only asks Bazel for that JSON).
+
+# Every Zig target of the program, its tests and tools: the modules (`@managed`, `@engine`, `@io`, `@v8`, `@util`,
+# `@diagnostics`, `@mimalloc`, `@lz4`, the generated `origine_config` and `build_options`) reach ZLS through them.
+_ZIG_TARGETS = [
+    "//src:origine_main_native",
+    "//src:snapshot_tool_main_native",
+    "//src:gen_contracts",
+    "//src:io_test",
+    "//src:safe_test",
+    "//src:managed_test_unconfigured",
+    "//lib/lz4:lz4_test",
+    "//lib/v8_zig:v8_test_unconfigured",
+    "//lib/v8_zig:icu_lazy_test_unconfigured",
+    "//lib/v8_zig:native_stack_test_unconfigured",
+]
+
+zls_write_build_config(
+    name = "build_config",
+    out = "build_config.json",
+    deps = _ZIG_TARGETS,
+    testonly = True,
+)
+
+# Prints build_config.json with the workspace and execution-root paths filled in. The config names the
+# generated modules' files in bazel-out (`origine_config`, `build_options`): `just zls` builds them first.
+zig_binary(
+    name = "print_build_config",
+    main = "@rules_zig//zig/zls:workspace_printer.zig",
+    args = ["$(rlocationpath :build_config.json)"],
+    data = [":build_config.json"],
+    deps = ["@rules_zig//zig/runfiles"],
+    testonly = True,
+)
+
+exports_files(["build_runner.zig"])

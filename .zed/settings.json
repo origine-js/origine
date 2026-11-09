@@ -1,0 +1,19 @@
+{
+  "lsp": {
+    "rust-analyzer": {
+      "initialization_options": {
+        // `just rust-project` writes rust-project.json: the crates, proc macros and generated sources Bazel builds.
+        "linkedProjects": ["rust-project.json"],
+        "cargo": { "buildScripts": { "enable": false } },
+        "procMacro": { "enable": true },
+        "checkOnSave": false
+      }
+    },
+    "zls": {
+      // `just zls` writes zls.json (the build runner, read by ZLS from the workspace root) and
+      // .zls/build_config.json (the module graph). ZLS only starts the runner when a build.zig exists: the root one
+      // today, build/bazel/zls/stub_build.zig after the cutover.
+      "settings": { "enable_build_on_save": false }
+    }
+  }
+}

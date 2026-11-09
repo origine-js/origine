@@ -1,0 +1,17 @@
+--- a/absl/time/internal/cctz/BUILD.bazel
++++ b/absl/time/internal/cctz/BUILD.bazel
+@@ -65,11 +65,9 @@
+         "include/cctz/zone_info_source.h",
+     ],
+     copts = ABSL_DEFAULT_COPTS,
+-    linkopts = ABSL_DEFAULT_LINKOPTS + select({
+-        "@platforms//os:osx": ["-Wl,-framework,CoreFoundation"],
+-        "@platforms//os:ios": ["-Wl,-framework,CoreFoundation"],
+-        "//conditions:default": [],
+-    }),
++    # No CoreFoundation framework: the program keeps it out of its initial dyld graph (the CFTimeZone
++    # lookup is dead code there, and lib/v8_zig/binding/darwin-frameworks.cc loads it lazily).
++    linkopts = ABSL_DEFAULT_LINKOPTS,
+     visibility = ["//visibility:public"],
+     deps = [
+         ":civil_time",

@@ -98,7 +98,7 @@ origine_cc_toolchain_config = rule(
     implementation = _impl,
     attrs = {
         "sdk": attr.label(allow_single_file = True, default = "@origine_macos_sdk//:identity.json"),
-        "compiler": attr.label(allow_single_file = True, mandatory = True),
+        "clang": attr.label(allow_single_file = True, mandatory = True),
         "builtin_headers": attr.label(allow_files = True, mandatory = True),
         "libcxx_header": attr.label(allow_single_file = True, default = "@libcxx//:libcxx/include/__config"),
         "libcxxabi_header": attr.label(allow_single_file = True, default = "@libcxx//:libcxxabi/include/cxxabi.h"),

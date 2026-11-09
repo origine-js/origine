@@ -14,7 +14,7 @@ filegroup(
 
 filegroup(name = "empty")
 filegroup(name = "toolchain_files", srcs = [":files", "@origine_macos_sdk//:files", "@libcxx//:headers"])
-origine_cc_toolchain_config(name = "config", compiler = ":bin/clang", builtin_headers = ":builtin_headers")
+origine_cc_toolchain_config(name = "config", clang = ":bin/clang", builtin_headers = ":builtin_headers")
 
 cc_toolchain(
     name = "cc",

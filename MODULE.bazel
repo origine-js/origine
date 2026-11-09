@@ -11,7 +11,8 @@ bazel_dep(name = "rules_rust", version = "0.75.0")
 bazel_dep(name = "rules_python", version = "1.7.0")
 bazel_dep(name = "abseil-cpp", version = "20250814.1")
 bazel_dep(name = "highway", version = "1.2.0")
-bazel_dep(name = "googletest", version = "1.17.0")
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
+bazel_dep(name = "rules_shell", version = "0.3.0")
 
 single_version_override(
     module_name = "rules_zig",
@@ -19,6 +20,7 @@ single_version_override(
     patch_strip = 1,
 )
 
+single_version_override(module_name = "abseil-cpp", patches = ["//build/bazel:abseil-no-corefoundation.patch"], patch_strip = 1)
 single_version_override(module_name = "highway", patches = ["//build/bazel:highway.patch"], patch_strip = 1)
 
 # Toolchains
@@ -32,11 +34,14 @@ rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(
     edition = "2024",
     versions = ["nightly/2026-10-19"],
+    # rustfmt of the same nightly (the contracts' generated Rust is formatted with it).
+    rustfmt_version = "nightly/2026-10-19",
     sha256s = {
         "2026-10-19/rustc-nightly-aarch64-apple-darwin.tar.xz": "a7f8ffe48d1d947bfa059688c025b684396e996a009ac0b687505c0d1092a2af",
         "2026-10-19/clippy-nightly-aarch64-apple-darwin.tar.xz": "c02ed2388dabd95502c60e29f232a4e7a5523c9307c203940fb779ef8bcc88b2",
         "2026-10-19/cargo-nightly-aarch64-apple-darwin.tar.xz": "559086de622d31d39b71f60ed52168aac46bf2d8fbe380ee6a7e260fcc830770",
         "2026-10-19/llvm-tools-nightly-aarch64-apple-darwin.tar.xz": "659f2ebf0c18f54bfca5ce213f571d19e075c01f1fa95f87c844c76c0f08abb3",
+        "2026-10-19/rustfmt-nightly-aarch64-apple-darwin.tar.xz": "cac99e5ab93217047391a6bd121ef7be765f94713bc6ac0841c1e9b80fcc5dc4",
         "2026-10-19/rust-std-nightly-aarch64-apple-darwin.tar.xz": "b936ed4cfe8ba143f332ccbd7f727b4df46450b01eb9c7ce17ffde5cd385fd2a",
     },
 )

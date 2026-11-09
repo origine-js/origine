@@ -1,0 +1,22 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -602,6 +602,18 @@
+         "v8_enable_ecma402_icu4x": "V8_ENABLE_ECMA402_ICU4X",
+     },
+     defines = [
++        # GN's defaults for this configuration (BUILD.gn `declare_args`, and the embedder's
++        # promise hooks) that the Bazel overlay does not define: they change generated code,
++        # builtin graph hashes (builtin PGO) and behavior alike, so they must match the GN build.
++        "V8_ALLOCATION_FOLDING",
++        "V8_ALLOCATION_SITE_TRACKING",
++        "V8_ATOMIC_OBJECT_FIELD_WRITES",
++        "V8_ENABLE_BLACK_ALLOCATED_PAGES",
++        "V8_ENABLE_BUILTIN_JUMP_TABLE_SWITCH",
++        "V8_ENABLE_BUILTINS_OPTIMIZATION",
++        "V8_ENABLE_JAVASCRIPT_PROMISE_HOOKS",
++        "V8_ENABLE_REGEXP_INTERPRETER_THREADED_DISPATCH",
++        "V8_ENABLE_TDZ_HOLE",
+         "V8_ARRAY_BUFFER_INTERNAL_FIELD_COUNT=2",
+         "V8_ARRAY_BUFFER_VIEW_INTERNAL_FIELD_COUNT=2",
+         "V8_PROMISE_INTERNAL_FIELD_COUNT=1",

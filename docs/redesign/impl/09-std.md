@@ -1,0 +1,146 @@
+# `origine:@std/*` (JS)
+
+Each module is one file `std/<name>.js` in the extension that owns it ([../std.md](../std.md) has the map).
+Declarations: [../types/std/](../types/std). `errors`, `abi` and `iana` are in [02-core.md](02-core.md).
+
+## Rules for every std file
+
+| Topic | Decided |
+| --- | --- |
+| Language | Plain ES modules, no TypeScript, no build step. JSDoc types referencing the `.d.ts`. |
+| Imports | Only other `origine:@std/*` modules. Never `import.meta.native` except in `text`, `data`, `net` (address parsing) and `graph` (descriptor brand), whose natives are pure. |
+| State | Private `#fields`. No module-level mutable state (a module is evaluated in the init snapshot). |
+| Construction | A class a program must not construct has a module-private token: `constructor(token, …) { if (token !== TOKEN) throw new TypeError(ILLEGAL_CONSTRUCTOR); }`; static factories pass it. |
+| Freezing | `Object.freeze` the class and its prototype at module end (as `glue/util.js` `freezeMethods` does today). Instances are not frozen (they have private state only). |
+| The vtable | A wrapper keeps the tables it uses in private fields at construction (`this.#stream = loop.api.stream`), then calls them with its handle. No wrapper caches a result that the native can change. |
+| Errors | A wrapper throws what the native threw. It creates an error only where the rows say (`deadline`, `readExact`, `Fs` helpers), with `OrigineError.of(kind, OP_NAME)` where `OP_NAME` is a module-level constant such as `const OP_READ_EXACT = 'stream.readExact'`. |
+| Constants | Every literal that is not 0, 1 or an empty value is a named module-level `const` (rule 6). |
+| Dispose | A wrapper's `[Symbol.asyncDispose]` / `[Symbol.dispose]` calls the handle's. There is no `close()`. |
+| Tests | One JS test file per module run by the managed test harness; the redesign's `examples/*.ts` run as integration tests. |
+
+## `loop`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `Loop.create(api, options?)` | sync | `handle = api.loop.create(options)`; store `api`, `handle`; `backend = api.loop.backend(handle)` read once. | `api` must be an object with a `loop` table: `TypeError` otherwise. |
+| `loop.run()` | async | `api.loop.run(handle)`. | |
+| `loop.stat()` | sync | `api.loop.stat(handle)`. | |
+| `loop[Symbol.asyncDispose]()` | async | `handle[Symbol.asyncDispose]()`. | |
+| `Resource` | base | Fields `#loop`, `#handle`. `disposed`: `api.handle.disposed(handle)`. `ref()` / `unref()`: call the table, return `this`. `cancel()`: `api.handle.cancel(handle)`. `[Symbol.asyncDispose]()`: the handle's. | Subclasses call `super(TOKEN, loop, handle)`. |
+| `Subscription` | class | Made by each wrapper's `subscribe` with three closures: `pause`, `resume`, `stop`. `paused` is tracked in a private field. `[Symbol.dispose]()` calls `stop` once (the table's `unsubscribe`). | For producers with no native pause (listeners, ports, servers, endpoints, connections) `pause` is `unsubscribe` and `resume` is `subscribe` again with the same sink: nothing queued is lost, by the vtable's rule. |
+| `Timer.create(loop)` | sync | `api.timer.create`. | |
+| `timer.wait` / `waitUntil` / `disarm` | | The table functions. | |
+| `timer.arm(fire, ms, every)` | event | `api.timer.arm(handle, { fire }, ms, every)`. | |
+| `sleep(loop, ms)` | async | `await using timer = Timer.create(loop); await timer.wait(ms);` | |
+| `deadline(resource, ms, operation)` | async | `await using timer = Timer.create(resource.loop)`; `timer.arm(() => { fired = true; resource.cancel(); }, ms, 0)`; `try { return await operation } catch (e) { if (fired && OrigineError.is(e, ErrorKind.Canceled)) throw OrigineError.of(ErrorKind.TimedOut, OP_DEADLINE); throw e } finally { timer.disarm() }`. | The cancellation is the resource's own `cancel`, so every pending operation of that resource is cancelled, not only `operation`: say so in the doc comment. |
+
+## `stream`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `Stream` | class | Extends `Resource`. Constructed by other modules with the token (`TcpStream`, `TlsStream`, …) and by `Stream.from(loop, handle)` for a raw handle (static, public). | |
+| `stream.reader()` | sync | Throw `ResourceBusy` (via `OrigineError.of`) if `api.stream.readState(handle) !== ReadState.Idle` or a `Reader` of this stream is live; return a new `Reader`. | A `Reader` takes nothing natively until its first read; the wrapper's own flag is what makes "one reader" hold. |
+| `reader.read(max)` | async | `api.stream.read(handle, max)`. | |
+| `reader.readInto(buffer)` | async | `api.stream.readInto`. | |
+| `reader.readExact(buffer)` | async | Loop `readInto(buffer.subarray(filled))` until full; a 0 count before full: throw `UnexpectedEof`. | |
+| `reader.readToEnd(limit)` | async | Collect leases with `read(chunk)`; copy each into a growing `Uint8Array` (double the capacity, start at `limits.chunk`), dispose each lease right after copying; total above `limit`: throw `FileTooLarge`. Return the exact-size array. | |
+| `reader[Symbol.asyncIterator]()` | | An async generator: `for (;;) { const lease = await this.read(chunk); if (lease === undefined) return; yield lease; }`. | The consumer disposes each lease (`for await (using chunk of reader)`); the generator does not. |
+| `reader[Symbol.dispose]()` | sync | `api.handle.cancel(handle)` if a read of this reader is pending; clear the stream's reader flag. | |
+| `stream.subscribe(handlers)` | event | `api.stream.subscribe(handle, handlers)`; return a `Subscription` whose `pause` / `resume` are the table's and whose `stop` is `unsubscribe`. | The handlers object is passed through unchanged. |
+| `stream.write(bytes)` | sync | `api.stream.write`. | |
+| `stream.writeAll(bytes)` | async | `let view = bytes as Uint8Array view; for (;;) { const n = write(view); if (n === view.length) return; view = view.subarray(n); await api.stream.writable(handle); }`. | Resolves when accepted, not flushed. |
+| `stream.flush()` / `shutdown(how)` | async | The table functions. | |
+| `stream.queued` / `limits` / `setLimits` | | The table functions (getters call them each time). | |
+
+## `net`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `IpAddr`, `SocketAddr` | classes | Keep `src/js/glue/addr.js` / `std/net.js` as they are, with two changes: `SocketAddr` exposes own-enumerable `octets` (a copy of the IP's bytes), `port`, `scope` so an instance **is** an `Addr` record for the natives; add `IpAddr.loopback(family)` and `IpAddr.unspecified(family)`. Parsing stays the pure natives `parseIp` / `parseSocket` (`src/api/addr.zig`). | `octets` on `SocketAddr` is a fresh copy per instance, made at construction, never shared with the `IpAddr`. |
+| `toSocketAddr(record)` | internal | `SocketAddr.new(IpAddr.fromOctets(record.octets), record.port, record.scope)`: used wherever a native returns an `Addr`. | |
+| `TcpStream.connect(loop, remote, options?)` | async | `const s = tcp.socket(loop.handle); try { if (options.local) tcp.bind(s, options.local); if (options.nodelay !== undefined) tcp.configure(s, { nodelay }); const stream = new TcpStream(TOKEN, loop, s); await (options.timeout === undefined ? tcp.connect(s, remote) : deadline(stream, options.timeout, tcp.connect(s, remote))); return stream; } catch (e) { await s[Symbol.asyncDispose](); throw e; }`. | `local` / `peer` getters call `tcp.local` / `tcp.peer` and convert. |
+| `TcpListener.bind(loop, local, { backlog })` | sync | `tcp.listen`. | |
+| `listener.accept()` | async | `new TcpStream(TOKEN, loop, await tcp.accept(handle))`. | |
+| `listener.subscribe(handlers)` | event | `tcp.subscribe(handle, { connection: h => handlers.connection(new TcpStream(TOKEN, loop, h)), error: handlers.error })`. | |
+| `listener[Symbol.asyncIterator]()` | | `for (;;) { try { yield await this.accept(); } catch (e) { if (OrigineError.is(e, ErrorKind.Canceled) \|\| OrigineError.is(e, ErrorKind.BadHandle)) return; throw e; } }`. | Ends when the listener is disposed or cancelled. |
+| `UdpSocket` | class | One method per table function; `recv` returns the native record with `from` converted; `subscribe` wraps `datagram` to hand the event through unchanged. | |
+
+## `tls`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `TlsConnector.create(api, options)` | sync | `config = api.tls.clientConfig(options)`; keep `api`. | |
+| `connector.connect(under, servername, options?)` | async | `const h = api.tls.client(config, under.handle, servername); const stream = new TlsStream(TOKEN, under.loop, h); try { stream.#info = await (timeout ? deadline(stream, timeout, api.tls.handshake(h)) : api.tls.handshake(h)); return stream; } catch (e) { await h[Symbol.asyncDispose](); throw e; }`. | `under` is consumed by the native: mark the wrapper so its later calls fail fast with `BadHandle` from the native (no extra state needed). |
+| `TlsAcceptor` | class | The same with `serverConfig` and `server`. | |
+| `tlsStream.info` | getter | The value stored at handshake. | |
+
+## `quic`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `QuicEndpoint.create(loop)` | sync | `api.quic.endpoint`. | |
+| `endpoint.attach(socket)` | sync | `toSocketAddr(api.quic.attach(handle, socket.handle))`. | |
+| `endpoint.serve` / `accept` / `subscribe` | | Table functions; connections wrapped as `QuicConnection`. | |
+| `endpoint.connect(config, options)` | async | `const c = api.quic.connect(handle, config, { to, servername, via, limits }); const conn = new QuicConnection(TOKEN, loop, c); try { conn.#info = await (timeout ? deadline(conn, timeout, api.quic.handshake(c)) : api.quic.handshake(c)); return conn; } catch (e) { await c[Symbol.asyncDispose](); throw e; }`. | |
+| `QuicConnection` | class | `open` / `accept` wrap handles as `QuicStream`; `ended` is `api.quic.ended(handle)` fetched once at construction; `paths` converts addresses. | |
+| `QuicStream` | class | Extends `Stream`; `id` and `direction` read once at construction; `reset` / `stop` call the table. | |
+
+## `http`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `Headers` | class | An array of `[lowercased name, value]` pairs in a private field. `append` validates the name against the token grammar and the value against CR / LF / NUL (throw `InvalidInput` via `OrigineError.of`). `get` / `getAll` / `has` compare lowercased. `toFields()` returns a frozen copy. | Pseudo fields (names starting with `:`) are refused: at message level they are the head's own properties. |
+| `Client.create(loop, options)` | sync | `api.http.client(loop.handle, options)`. | |
+| `client.fetch(url, init?)` | async | `const x = api.http.fetch(handle, { method: init.method ?? Method.Get, url, fields: fieldsOf(init.headers), body: init.body ?? Body.None }); try { const head = await (init.timeout ? deadline(exchangeResource, init.timeout, api.http.head(x)) : api.http.head(x)); return new Response(TOKEN, loop, x, head); } catch (e) { await x[Symbol.asyncDispose](); throw e; }`. | `fieldsOf` accepts a `Headers` or a `Fields` array. |
+| `Response` | class | Extends `Resource` over the exchange. `status`, `version`, `url`, `redirects` from the head; `headers = new Headers(head.fields)`; `body = Stream.from(loop, api.http.body(x))` created once. | |
+| `response.bytes(limit)` / `text(limit)` | async | `using reader = this.body.reader(); return reader.readToEnd(limit)`; `text` then `tryDecodeUtf8` and throws `InvalidData` on `null`. | |
+| `response.trailers()` | async | `api.http.trailers(x)` wrapped in `Headers` when defined. | |
+| `Server.create` / `accept` / `subscribe` / `drain` | | Table functions; exchanges wrapped as `Exchange`. Async iterator as for `TcpListener`. | |
+| `Exchange` | class | `request = api.http.request(x)` once; `headers = new Headers(request.fields)`; `body` as in `Response`. | |
+| `exchange.respond(status, headers?)` | sync | `api.http.respond(x, status, fieldsOf(headers))`. | |
+| `exchange.send(status, headers, body)` | async | `respond`, `await this.body.writeAll(body)`, `await this.body.shutdown(Shutdown.Write)`. | Adds no `content-length`: the caller's fields are sent as given. |
+
+## `dns`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `Server.udp / tcp / tls / https / quic` | sync | Build the frozen record `{ transport, addrs, name }`; an `IpAddr` becomes a `SocketAddr` with the transport's port from `Port` (`Dns`, `DnsOverTls`, `Https`; DoQ uses 853). | `https`: validate the URL shape (`https://host[:port][/path]`), `name` = the URL. |
+| `presets` | data | The table of `src/js/std/dns/presets.js`, with each preset's four servers prebuilt as frozen records instead of methods. | Keep the test that pins the addresses. |
+| `Resolver.create(loop, options)` | sync | `api.dns.resolver`. | |
+| `resolver.lookup(name, family)` | async | Map the returned records to `IpAddr.fromOctets(record.octets)`. | |
+| `resolver.query` | async | The table function. | |
+
+## `fs`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `Fs.sync(api, dir)` | sync | `Fs.over(api.fs.sync, dir)`. | |
+| `Fs.on(loop, dir)` | sync | `Fs.over(loop.api.fs.on(loop.handle), dir)`. | |
+| `Fs.over(ops, dir)` | sync | One class; `mode = ops.mode`. Every method is defined once as a `quansync` composite over leaves `{ sync: ops.x, async: ops.x }` and exposed as `method(...args) { return run(this.#mode, composite(this, ...args)); }`. | Start from `src/js/std/fs.js` (it already composes this way over `origine:@std/io`'s `ops`); replace the leaves with the table's functions and the snake_case names with camelCase. |
+| `read(path, limit)` | | `openFile(dir, path, READ)`, `readToEnd(file, limit)`, dispose the file in `finally`. | `READ` and the other `OpenOptions` records are frozen module constants. |
+| `readToString(path, limit)` | | `read`, then `tryDecodeUtf8`; `null`: throw `InvalidData`. | |
+| `write(path, contents)` | | `openFile(dir, path, CREATE_TRUNCATE)`, write-all loop over `ops.write`, dispose. A string is `encodeUtf8`'d. | |
+| `readDir(path)` | | `openDir`, loop `ops.readDir(d, READ_DIR_BATCH)` until empty, dispose. | `READ_DIR_BATCH = 256`. |
+| `tryExists(path)` | | `metadata`; `NotFound` → `false`; anything else is thrown. | No `exists()` that swallows errors. |
+| `copy(from, to)` | | Open both, loop `read` into one `COPY_CHUNK` buffer and write-all, dispose both; return the byte count. | `COPY_CHUNK = 64 KiB`, a named constant. |
+| the rest | | One table call each. | |
+| `open` / `create` / `openWith` | | Return a `File` wrapper (same quansync pattern) with `[Symbol.dispose]` on a sync table and `[Symbol.asyncDispose]` on an async one, both calling the handle's `[Symbol.dispose]`. | `readExact`: loop, `UnexpectedEof` on a 0 count. `writeAll`: loop. |
+| `subdir(path)` | | `Fs.over(ops, await-or-not ops.openDir(dir, path))`. | |
+
+## `console`, `api`, `isolate`, `graph`
+
+| Member | Way | Method | Notes |
+| --- | --- | --- | --- |
+| `Console.create(api)` | sync | Keep `api.stdio`. `log(...values)`: `encodeUtf8(values.map(String).join(' ') + '\n')`, then loop `api.stdio.write(Stdio.Out, rest)` until all bytes are taken. `error` uses `Stdio.Err`. | Decided: it throws what `write` throws; a logger that hides failures hides bugs. |
+| `override(api, tables)` | sync | `Object.freeze({ __proto__: null, ...api, ...tables })` after checking every key of `tables` is a key of `api` (`TypeError`) and every value is an object. | |
+| `denied(api, namespace)` | sync | Build `{ __proto__: null }` with, for each **function-valued** key of `api[namespace]`, a function that throws `OrigineError.of(ErrorKind.PermissionDenied, `${namespace}.${key}`)`; copy class entries and nested tables (denied recursively); freeze. | Async functions also throw synchronously here; acceptable for a denial and stated in the doc comment. |
+| `deny(api, namespaces)` | sync | `override(api, Object.fromEntries(namespaces.map(n => [n, denied(api, n)])))`. | |
+| `none` | data | Frozen `{ fs: [], net: [], loops: 0, isolates: 0, extensions: [] }`. | |
+| `channel(api, capacity)` / `port(api, handle)` / `Port` | | Wrap `api.channel`; `send`'s transfer list maps `Port` wrappers to their handles; `recv` maps handles in `transfer` back to `Port` wrappers. | |
+| `Isolate.spawn(api, options)` | sync | Fill defaults (`args: []`, `env: {}`, `data: undefined`, `transfer: []`, `snapshot: undefined`), call `api.isolate.spawn`. | |
+| `Loader.create`, stages, `Verdict`, `Recipe`, `CodeCache`, `byExtension` | sync | Validate and build the frozen, branded descriptors the host consumes ([08-isolate-graph.md](08-isolate-graph.md) has the mapping). Start from `src/js/std/graph/*.js`, which builds today's descriptors the same way; `loader.plan` is computed here from which stages are native descriptors. | `byExtension(table)` is a native-descriptor transformer when every value is native, else a function `(text, id) => table[extOf(id)]?.(text, id) ?? text`. |
+
+## Unchanged modules
+
+`text` (`src/js/std/text.js`), `quansync` (`src/js/std/quansync.js`), `data` (`src/js/std/data.js`; `snapshot`
+loses its `deepFreeze` option: call `deepFreeze(snapshot(x))`), `transformer/oxc`.

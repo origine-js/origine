@@ -1,0 +1,25 @@
+{
+  "//": "Type-checks the redesign's declarations and examples: `deno check examples/*.ts` in this directory.",
+  "compilerOptions": { "strict": true, "exactOptionalPropertyTypes": true, "noUncheckedIndexedAccess": true, "lib": ["esnext"] },
+  "imports": {
+    "origine:@std/abi": "./types/std/abi.d.ts",
+    "origine:@std/iana": "./types/std/iana.d.ts",
+    "origine:@std/errors": "./types/std/errors.d.ts",
+    "origine:@std/api": "./types/std/api.d.ts",
+    "origine:@std/loop": "./types/std/loop.d.ts",
+    "origine:@std/stream": "./types/std/stream.d.ts",
+    "origine:@std/net": "./types/std/net.d.ts",
+    "origine:@std/tls": "./types/std/tls.d.ts",
+    "origine:@std/quic": "./types/std/quic.d.ts",
+    "origine:@std/http": "./types/std/http.d.ts",
+    "origine:@std/dns": "./types/std/dns.d.ts",
+    "origine:@std/fs": "./types/std/fs.d.ts",
+    "origine:@std/console": "./types/std/console.d.ts",
+    "origine:@std/isolate": "./types/std/isolate.d.ts",
+    "origine:@std/graph": "./types/std/graph.d.ts",
+    "origine:@std/data": "./types/std/data.d.ts",
+    "origine:@std/text": "./types/std/text.d.ts",
+    "origine:@std/quansync": "./types/std/quansync.d.ts",
+    "origine:@std/transformer/oxc": "./types/std/transformer-oxc.d.ts"
+  }
+}

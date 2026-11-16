@@ -1,5 +1,7 @@
-// `origine:@std/errors`: the one error class of the runtime. Pure JS, snapshot-safe.
-// A failure is an enum (`kind`) plus typed context; text is produced by one formatter, never at the failure site.
+// `origine:@std/errors`: the one error class of the runtime. The classes are made natively by core in every realm
+// (so a native can fail before any module is loaded) and re-exported here; `format` is the same native formatter
+// as `message`. A failure is an enum (`kind`) plus typed context; text is produced by one formatter, never at the
+// failure site.
 
 import type { CertReason, ErrorKind, Op, Protocol, Stage } from 'origine:@std/abi';
 import type { Rcode, TlsAlert } from 'origine:@std/iana';
@@ -15,7 +17,8 @@ export interface ErrorContext {
   StreamStopped: { readonly protocol: Protocol; readonly code: number };
   ServerFailure: { readonly rcode: Rcode };
   /** What was still alive when the program could make no progress. */
-  Stalled: { readonly ops: number; readonly refs: number; readonly subscriptions: number };
+  /** `failed`: ref'd handles whose resource already failed, so they can never be unref'd by their own end. */
+  Stalled: { readonly ops: number; readonly refs: number; readonly subscriptions: number; readonly failed: number };
 }
 
 type ContextOf<K extends ErrorKind> = K extends keyof ErrorContext ? ErrorContext[K] : undefined;

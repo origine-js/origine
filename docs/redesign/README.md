@@ -155,6 +155,25 @@ Settled with the project owner on 2026-11-11.
 | 14 | The detaching fs operations (`readInto`, `*Move`) are dropped. | accepted |
 | 15 | HTTP/3 at the low level is event-only and stream-level; `api.h2` stays frame-level in both modes. | accepted |
 
+Taken on 2026-11-14 from the research report ([research/api-shape.md](research/api-shape.md)), and written
+into [impl/](impl/README.md):
+
+| # | Decision |
+| --- | --- |
+| 16 | `origine_api` is split into one crate per extension in stage 0 (owner). |
+| 17 | `OrigineError` and `ModuleError` are native classes made by core in every realm (also the snapshot-building one, recovered after restore); `origine:@std/errors` re-exports them (owner). |
+| 18 | One owner tree: every resource handle has one owner; three relations, *owns*, *consumes*, *uses*; accepted connections belong to the loop, leases to the loop, a body to its exchange, an `h3` session to its QUIC connection; `http.client` consumes its QUIC endpoint and uses its resolver. |
+| 19 | A lease's credit is returned by its dispose from the recorded length; the program may detach the buffer itself. |
+| 20 | Consuming a stream hands over its unread input (`Prefixed`): nothing is lost and nothing is refused for it. |
+| 21 | QUIC, h2 and h3 bodies are push sources: the lease adopts the engine's buffer, no second copy. |
+| 22 | QUIC and HTTP/3 stream ids are `number`. |
+| 23 | QUIC connections have two read sides, streams and datagrams. `attach` returns a socket id used as `via`. |
+| 24 | One microtask checkpoint per handle per delivery pass, not per event. |
+| 25 | `fs.listDir` / `next` replace `readDir`'s shared cursor; `metadata` never opens the final component. |
+| 26 | HTTP/3 to TCP fallback is the required option `quic.fallback`; the client's TLS options take `versions`. |
+| 27 | `tcp.bind` checks the connect rule; UDP send errors surface on the write side; UDP has a `chunk` option. |
+| 28 | `api` is built natively from stage 2 on; stage 6 only deletes the glue. |
+
 Confirmed with decision 2: operations stay table functions (rule 1). A native class is for identity and release
 only and never gains a method. Nothing in this proposal is open.
 
@@ -164,11 +183,11 @@ Each stage leaves a working tree; the old surface is deleted in the stage that r
 
 | Stage | Work | Deletes |
 | --- | --- | --- |
-| 0 | The extension system: descriptors, the manifest, generated registries; today's features moved into extensions with their current surface, `origine_api` split per feature | per-feature build options and Cargo features, `NATIVES`, `bindCapability`, `std/modules.zig`, `Config.modules` |
-| 1 | Generate `origine:@std/abi` and `origine:@std/iana`; one `OrigineError` with `kind`, `op`, `context`, `format`; Rust enums map to kinds and typed context instead of `subject` text | `IoError` / `HostError` split, `origine:@std/errno`, the errno cell |
-| 2 | `api.loop`, `api.handle`, `api.timer`, `api.stream`, `api.tcp`, `api.udp` as native tables; loop-rooted handles, `ref` / `run`, window and lease credit; `origine:@std/loop`, `stream`, `net` | `Io` class and its tables, the nine net classes, `src/js/glue/{io,net}.js` |
+| 0 | The extension system: a descriptor per extension (Zig, plus Rust for a Rust-backed one), the manifest (a set of optional extensions), generic host loops over hooks; today's features moved into extensions with their current surface and the JS glue kept; `origine_api` split into the support crate `origine_ext` and one crate per stage-0 extension (`io`, `fs`, `tls`, `http`, `dns`, `channel`) | `FEATURES` / `if_feature` and the per-feature build lines, the `quic` flag, the crate `origine_api` and its feature list, the hand-kept `NATIVES` list, `needs` on natives, the `switch` of `bindCapability`, `std/modules.zig`, `Config.modules` |
+| 1 | Generate `origine:@std/abi` and `origine:@std/iana`; one native `OrigineError` class per realm with `kind`, `op`, `context`, and `format` generated into Rust and JS; Rust enums map to kinds and typed context instead of `subject` text | `IoError` / `HostError` split, `origine:@std/errno`, the errno cell |
+| 2 | Split `origine_ext_io` into `loop`, `stream`, `net`; the owner tree; `api` built natively (unmigrated namespaces through `bindNamespace`); `api.loop`, `api.handle`, `api.timer`, `api.stream`, `api.tcp`, `api.udp`; `ref` / `run`, window and lease credit, `Prefixed` handover, `stream::KIND` (the TLS stream kind moves to `tls`); `origine:@std/loop`, `stream`, `net` | `Io` class and its tables, the nine net classes, `src/js/glue/{io,net}.js` |
 | 3 | `api.tls` (two-step handshake, server tickets), `api.fs` (`Dir` authority, confinement in the open path), `origine:@std/tls`, `origine:@std/fs`, `origine:@std/console` | TLS stream classes, grants and descriptors, `origine:@std/io`, `origine:@std/debug` |
 | 4 | Rebase the QUIC branch onto the tables (`api.quic`, event mode added), reshape `api.h2`, add `api.h3` | `protocols.h2` classes, `HeaderList` |
 | 5 | Native `api.http` (`origine_http`: pool, redirects, server, over the `h2` and `h3` extensions), `origine:@std/http`, `origine:@std/dns`; `http1` only if and when someone wants it | `src/js/glue/http.js`, `glue/http/client.js`, the JS `lookup` hook |
-| 6 | `api` built natively after restore; std natives restricted to pure ones | `src/js/glue/`, `native.bind`, `origine:@internal/handles`, the API template in the init snapshot |
+| 6 | Nothing left to build (stage 2 made `api` native); std natives restricted to pure ones | `src/js/glue/`, `native.bind`, `origine:@internal/handles`, the API template in the init snapshot |
 | 7 | `origine:@std/graph` (stages), per-context module tables, isolate grants and exit information | the hook / maker / layer split, shared `ImportCache`, `InitFailed` as a string |

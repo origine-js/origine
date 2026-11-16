@@ -97,6 +97,8 @@ export type TcpListener = AsyncResource<'tcp.listener'>;
 export type UdpSocket = AsyncResource<'udp'>;
 export type Dir = SyncResource<'fs.dir'>;
 export type File = SyncResource<'fs.file'>;
+/** A directory listing with its own descriptor and cursor (`api.fs.listDir`). */
+export type DirList = SyncResource<'fs.list'>;
 export type QuicEndpoint = AsyncResource<'quic.endpoint'>;
 export type QuicConn = AsyncResource<'quic.conn'>;
 export type H2Session = AsyncResource<'h2.session'>;
@@ -144,7 +146,10 @@ export type BytesLike = ArrayBuffer | ArrayBufferView;
  * Bytes the runtime handed to the program, owned by the program until it is disposed: `using chunk = ...`, or
  * `chunk[Symbol.dispose]()`. A `Uint8Array` over an `ArrayBuffer` of exactly those bytes, with that one extra
  * member. Disposing detaches the buffer (`lease.buffer.detached` is then `true`) and returns the memory and the
- * receive credit it holds; it is idempotent. A lease is never collected while it is live: it counts against its
+ * receive credit it holds; it is idempotent. The program may detach the buffer itself (`lease.buffer.transfer()`,
+ * a transfer list) to keep the bytes without a copy: the credit is still returned when the lease is disposed, and
+ * the transferred bytes keep the receive slab they were carved from (up to 64 KiB) alive until they are gone.
+ * A lease belongs to its loop, not its stream: it stays valid after the stream is disposed. A lease is never collected while it is live: it counts against its
  * stream's window, and is disposed for the program only when its loop is.
  */
 export interface Lease extends Uint8Array<ArrayBuffer>, Disposable {}
@@ -255,6 +260,8 @@ export interface LoopStat {
   readonly ops: number;
   /** Leases handed out and not yet disposed. */
   readonly leases: number;
+  /** Ref'd handles whose resource already failed: they keep `run` pending until disposed or unref'd. */
+  readonly failed: number;
 }
 
 export interface LoopVt {
@@ -273,8 +280,8 @@ export interface LoopVt {
 
 /** What every loop-owned handle answers. There is no `close` here: a handle is released by its dispose method. */
 export interface HandleVt {
-  /** `true` once the handle was disposed, consumed by another object, or its loop was disposed. */
-  disposed(handle: Owned): boolean;
+  /** `true` once the handle was disposed, consumed by another object, or its owner was disposed. Takes any resource handle. */
+  disposed(handle: AsyncResource<string> | SyncResource<string>): boolean;
   /** Cancels the operations pending on the handle (`Canceled`) without disposing it; nothing received is lost. Returns how many. */
   cancel(handle: Owned): number;
   /** Marks the handle as something `api.loop.run` waits for. Idempotent; disposing the handle clears it. */
@@ -408,6 +415,8 @@ export interface UdpOptions {
   readonly send: number;
   /** Bytes of received datagrams held for the program, queued plus leased; beyond it the kernel drops. */
   readonly window: number;
+  /** Bytes received per datagram in event mode (1 to 65535); a longer datagram is `truncated`. */
+  readonly chunk: number;
 }
 
 export interface UdpVt {
@@ -503,6 +512,8 @@ export interface QuicLimits {
   readonly idle: number;
   /** Largest DATAGRAM payload accepted; 0 turns datagrams off. */
   readonly datagram: number;
+  /** Received datagrams queued for the program before the oldest is dropped. */
+  readonly datagrams: number;
 }
 
 export interface QuicCloseInfo {
@@ -524,8 +535,8 @@ export interface QuicPath {
 export interface QuicConnectOptions {
   readonly to: Addr;
   readonly servername: string;
-  /** The attached socket to send from. */
-  readonly via: Addr;
+  /** The attached socket to send from: an id returned by `attach`. */
+  readonly via: number;
   readonly limits: QuicLimits;
 }
 
@@ -538,9 +549,13 @@ export interface QuicInfo {
 export interface QuicConnSink {
   /** The peer opened a stream. */
   stream(stream: QuicStream): void;
-  datagram(event: DataEvent): void;
   /** The connection ended. Its handle stays until it is disposed. */
   closed(info: QuicCloseInfo): void;
+}
+
+/** The datagram read side of a connection, independent of its stream read side. */
+export interface QuicDatagramSink {
+  datagram(event: DataEvent): void;
 }
 
 export interface QuicEndpointSink {
@@ -558,8 +573,10 @@ export interface QuicVt {
   clientConfig(options: Omit<TlsClientOptions, 'versions'>): QuicClientConfig;
   serverConfig(options: Omit<TlsServerOptions, 'versions'>): QuicServerConfig;
   endpoint(loop: Loop): QuicEndpoint;
-  /** Consumes an unconnected UDP socket nothing is reading and answers its local address. */
-  attach(endpoint: QuicEndpoint, socket: UdpSocket): Addr;
+  /** Consumes an unconnected UDP socket nothing is reading and answers its id on this endpoint (for `via`). */
+  attach(endpoint: QuicEndpoint, socket: UdpSocket): number;
+  /** The local address of an attached socket. */
+  socketAddr(endpoint: QuicEndpoint, id: number): Addr;
   /** Starts accepting with `config`; one acceptor per endpoint. */
   serve(endpoint: QuicEndpoint, config: QuicServerConfig, limits: QuicLimits): void;
   /** Pull: the next connection whose handshake finished. */
@@ -572,11 +589,16 @@ export interface QuicVt {
   info(conn: QuicConn): QuicInfo;
   /** Opens a stream; waits while the peer's stream limit is reached. Read and write it with `api.stream`. */
   open(conn: QuicConn, direction: Direction): Promise<QuicStream>;
-  /** Pull: the next stream the peer opened. */
+  /** Pull: the next stream the peer opened. `ResourceBusy` while an `h3` session holds the stream read side. */
   acceptStream(conn: QuicConn): Promise<QuicStream>;
+  /** Event: the stream read side. */
   subscribe(conn: QuicConn, sink: QuicConnSink): void;
   unsubscribe(conn: QuicConn): void;
-  streamId(stream: QuicStream): bigint;
+  /** Event: the datagram read side. */
+  subscribeDatagrams(conn: QuicConn, sink: QuicDatagramSink): void;
+  unsubscribeDatagrams(conn: QuicConn): void;
+  /** The stream id (exact: ids below 2^53; a peer that goes beyond fails the connection `ProtocolError`). */
+  streamId(stream: QuicStream): number;
   direction(stream: QuicStream): Direction;
   /** RESET_STREAM: drops what is queued on our side. */
   reset(stream: QuicStream, code: number): void;
@@ -680,34 +702,41 @@ export interface H3Options {
   readonly headers: number;
   /** QPACK dynamic table capacity; 0 uses static and literal encodings only. */
   readonly qpack: number;
+  /** Receive credit per request stream; given back to the QUIC stream as each body lease is disposed. */
+  readonly window: number;
 }
 
 export interface H3Sink {
   /** A header block or trailers arrived on a request stream. */
-  headers(streamId: bigint, fields: Fields, endStream: boolean): void;
-  data(streamId: bigint, event: DataEvent): void;
-  end(streamId: bigint): void;
+  headers(streamId: number, fields: Fields, endStream: boolean): void;
+  data(streamId: number, event: DataEvent): void;
+  end(streamId: number): void;
   /** The stream was reset or stopped with an `H3Error` code. */
-  reset(streamId: bigint, code: number): void;
-  goaway(id: bigint): void;
+  reset(streamId: number, code: number): void;
+  goaway(id: number): void;
   error(error: OrigineError): void;
 }
 
-/** Stream-event level over a QUIC connection (nghttp3 owns the control and QPACK streams). Event mode only. */
+/**
+ * Stream-event level over a QUIC connection (nghttp3 owns the control and QPACK streams). Event mode only.
+ * A session is a child of its connection: it takes the connection's stream read side, the connection keeps
+ * `info`, `paths`, `end` and datagrams, and disposing the connection disposes the session. One session per
+ * connection, ever; after the session is disposed the connection is good for `end` and datagrams only.
+ */
 export interface H3Vt {
   readonly Session: HandleClass<H3Session>;
-  /** A session over `conn`, which stays the caller's to dispose. */
+  /** A session over `conn`, as a child of it. */
   client(conn: QuicConn, options: H3Options, sink: H3Sink): H3Session;
   server(conn: QuicConn, options: H3Options, sink: H3Sink): H3Session;
   /** Opens a request stream and queues its header block; returns the stream id. */
-  request(session: H3Session, fields: Fields, endStream: boolean): Promise<bigint>;
-  respond(session: H3Session, streamId: bigint, fields: Fields, endStream: boolean): void;
+  request(session: H3Session, fields: Fields, endStream: boolean): Promise<number>;
+  respond(session: H3Session, streamId: number, fields: Fields, endStream: boolean): void;
   /** Queues body bytes: the count taken, 0 when the stream's send limit is reached. */
-  write(session: H3Session, streamId: bigint, bytes: BytesLike): number;
-  writable(session: H3Session, streamId: bigint): Promise<void>;
+  write(session: H3Session, streamId: number, bytes: BytesLike): number;
+  writable(session: H3Session, streamId: number): Promise<void>;
   /** Ends our side, with trailers when `fields` is not empty. */
-  finish(session: H3Session, streamId: bigint, fields: Fields): void;
-  reset(session: H3Session, streamId: bigint, code: number): void;
+  finish(session: H3Session, streamId: number, fields: Fields): void;
+  reset(session: H3Session, streamId: number, code: number): void;
   goaway(session: H3Session): void;
 }
 
@@ -734,10 +763,17 @@ export interface HttpClientOptions {
    */
   readonly versions: readonly HttpVersion[];
   /** Required for `https:` URLs. Its `alpn` is derived from `versions`. */
-  readonly tls: { readonly roots: TlsRoots; readonly identity?: TlsIdentity; readonly sessions?: TlsSessions } | undefined;
-  /** Required when `versions` has `H3`: the endpoint (with sockets attached) QUIC connections are made on. */
-  readonly quic: { readonly endpoint: QuicEndpoint; readonly limits: QuicLimits } | undefined;
-  /** Resolves host names; `undefined` accepts IP literals only (`InvalidInput` for a name). */
+  readonly tls: { readonly roots: TlsRoots; readonly versions: readonly TlsVersion[]; readonly identity?: TlsIdentity; readonly sessions?: TlsSessions } | undefined;
+  /**
+   * Required when `versions` has `H3`: the endpoint (with sockets attached) QUIC connections are made on. It is
+   * **consumed**: the client owns it. `fallback`: when a QUIC dial to an advertised origin fails, dial the TCP
+   * path once (`true`) or reject with the QUIC failure (`false`).
+   */
+  readonly quic: { readonly endpoint: QuicEndpoint; readonly limits: QuicLimits; readonly fallback: boolean } | undefined;
+  /**
+   * Resolves host names; `undefined` accepts IP literals only (`InvalidInput` for a name). **Used**, not owned: one
+   * resolver may serve several clients; once it is disposed, dials fail `BadHandle` (subject `'resolver'`).
+   */
   readonly resolver: Resolver | undefined;
   readonly limits: HttpLimits;
   readonly pool: {
@@ -764,7 +800,7 @@ export interface HttpRequest {
   /** An absolute `http:` or `https:` URL without userinfo. */
   readonly url: string;
   readonly fields: Fields;
-  /** Bytes (resent after a 307 or 308), `Body.None`, or `Body.Stream` to write it through `api.http.body`. */
+  /** Bytes (resent after a 307 or 308), `Body.None`, or `Body.Stream` to write it through `api.http.body` (a 307 or 308 then rejects `head` with `Unsupported`: a streamed body cannot be resent). */
   readonly body: BytesLike | Body;
 }
 
@@ -819,11 +855,15 @@ export interface HttpVt {
   readonly Server: HandleClass<HttpServer>;
   readonly Exchange: HandleClass<HttpExchange>;
   client(loop: Loop, options: HttpClientOptions): HttpClient;
-  /** Starts a request and returns its exchange at once; nothing is awaited. Cancel it by disposing the exchange. */
+  /** Starts a request and returns its exchange at once; nothing is awaited. A full wait queue throws `WouldBlock`. Cancel it by disposing the exchange. */
   fetch(client: HttpClient, request: HttpRequest): HttpExchange;
   /** Resolves with the final response head (redirects followed per the client's rules). */
   head(exchange: HttpExchange): Promise<HttpResponseHead>;
-  /** The body stream: a client writes the request to it (`Body.Stream`) and reads the response from it; a server the reverse. */
+  /**
+   * The body stream, a child of the exchange (the same handle every call): a client writes the request to it
+   * (`Body.Stream`) and reads the response from it; a server the reverse. Disposing it before the HTTP stream
+   * finished resets that stream (`NO_ERROR` when our side had finished, else the version's cancel code).
+   */
   body(exchange: HttpExchange): BodyStream;
   /** Trailing fields, once the body was read to its end; `undefined` when there are none. */
   trailers(exchange: HttpExchange): Promise<Fields | undefined>;
@@ -945,10 +985,12 @@ export interface FsOps<M extends FsMode> {
   /** Follows a final symlink. */
   metadata(dir: Dir, path: string): Result<M, Metadata>;
   symlinkMetadata(dir: Dir, path: string): Result<M, Metadata>;
-  /** The next entries, at most `max`; empty at the end. The position is the handle's. */
-  readDir(dir: Dir, max: number): Result<M, readonly DirEntry[]>;
+  /** A listing of the directory at `path`, with its own descriptor and cursor; a child of `dir`. */
+  listDir(dir: Dir, path: string): Result<M, DirList>;
+  /** The next entries of the listing, at most `max`; empty at the end. */
+  next(list: DirList, max: number): Result<M, readonly DirEntry[]>;
   stat(file: File): Result<M, Metadata>;
-  /** Reads at the file's position into `buffer`: the count, 0 at the end. Async: copied when the read completes. */
+  /** Reads at the file's position into `buffer`: the count, 0 at the end. Async: read into host memory and copied into `buffer` when the read completes (one extra copy; `buffer` is never detached). */
   read(file: File, buffer: Uint8Array): Result<M, number>;
   readAt(file: File, buffer: Uint8Array, offset: number): Result<M, number>;
   /** The rest of the file, at most `limit` bytes (`FileTooLarge` beyond it). */
@@ -964,6 +1006,7 @@ export interface FsOps<M extends FsMode> {
 export interface FsVt {
   readonly Dir: HandleClass<Dir>;
   readonly File: HandleClass<File>;
+  readonly DirList: HandleClass<DirList>;
   /** A directory below the embedder's root, with `access` (`PermissionDenied` above the ceiling; never downgraded). */
   root(path: string, access: Access): Dir;
   /** The same directory with less access (`PermissionDenied` when `access` is not a subset). Its own handle, disposed on its own. */

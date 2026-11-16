@@ -21,7 +21,7 @@ import type { Stream } from 'origine:@std/stream';
 /** A QUIC stream is a byte stream: read and write it like any other. */
 export declare class QuicStream extends Stream<'quic'> {
   private constructor();
-  readonly id: bigint;
+  readonly id: number;
   readonly direction: Direction;
   /** RESET_STREAM with an application error code. */
   reset(code: number): void;
@@ -31,8 +31,12 @@ export declare class QuicStream extends Stream<'quic'> {
 
 export interface ConnectionHandlers {
   stream(stream: QuicStream): void;
-  datagram(event: DataEvent): void;
   closed(info: QuicCloseInfo): void;
+}
+
+/** The datagram read side, independent of the streams. */
+export interface DatagramHandlers {
+  datagram(event: DataEvent): void;
 }
 
 export declare class QuicConnection extends Resource<QuicConn> {
@@ -42,7 +46,10 @@ export declare class QuicConnection extends Resource<QuicConn> {
   open(direction: Direction): Promise<QuicStream>;
   /** Pull: the next stream the peer opened. */
   accept(): Promise<QuicStream>;
+  /** Event: the streams the peer opens. */
   subscribe(handlers: ConnectionHandlers): Subscription;
+  /** Event: received datagrams (their own read side: streams may be pulled meanwhile). */
+  subscribeDatagrams(handlers: DatagramHandlers): Subscription;
   /** The largest datagram the peer accepts; 0 when datagrams are off. */
   readonly datagramLimit: number;
   sendDatagram(bytes: ArrayBuffer | ArrayBufferView): number;
@@ -61,8 +68,8 @@ export interface EndpointHandlers {
 export interface QuicConnect {
   readonly to: SocketAddr;
   readonly servername: string;
-  /** The attached socket to send from (an address `attach` returned). */
-  readonly via: SocketAddr;
+  /** The attached socket to send from: the id `attach` returned. */
+  readonly via: number;
   readonly limits: QuicLimits;
   /** Milliseconds before the handshake is cancelled (`TimedOut`). */
   readonly timeout?: number;
@@ -71,8 +78,10 @@ export interface QuicConnect {
 export declare class QuicEndpoint extends Resource<QuicEndpointHandle> {
   private constructor();
   static create(loop: Loop): QuicEndpoint;
-  /** Consumes a UDP socket and returns its local address. */
-  attach(socket: UdpSocket): SocketAddr;
+  /** Consumes a UDP socket and returns its id on this endpoint (for `QuicConnect.via`). */
+  attach(socket: UdpSocket): number;
+  /** The local address of an attached socket. */
+  socketAddr(id: number): SocketAddr;
   /** Starts accepting with `config`. */
   serve(config: QuicServerConfig, limits: QuicLimits): void;
   /** Pull: the next connection whose handshake finished. */

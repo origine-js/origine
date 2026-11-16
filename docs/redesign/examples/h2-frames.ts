@@ -42,11 +42,8 @@ export async function get(api: Api, loop: Loop, ip: IpAddr, host: string): Promi
     let received = 0;
     for (let frame = await h2.next(session); frame !== undefined; frame = await h2.next(session)) {
       switch (frame.type) {
-        case H2FrameType.SETTINGS:
-          if (!frame.ack) h2.settings(session, {}); // nothing is implied at this level
-          break;
         case H2FrameType.PING:
-          if (!frame.ack) h2.ping(session, frame.opaque, true);
+          if (!frame.ack) h2.ping(session, frame.opaque, true); // PINGs are not answered for you; SETTINGS are (RFC 9113)
           break;
         case H2FrameType.DATA: {
           using data = frame.data; // the frame's bytes are ours: disposed at the end of this block

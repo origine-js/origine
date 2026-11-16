@@ -1,7 +1,7 @@
 // The high-level client: one native call per request. Pooling, protocol selection, redirects and framing never
 // enter JS. Every policy is stated: trust, resolver, limits, pool, redirects.
 import type { Main } from '../types/api.d.ts';
-import { Dnssec, HttpVersion } from 'origine:@std/abi';
+import { Dnssec, HttpVersion, TlsVersion } from 'origine:@std/abi';
 import { Console } from 'origine:@std/console';
 import { presets, Resolver } from 'origine:@std/dns';
 import { Client } from 'origine:@std/http';
@@ -30,7 +30,7 @@ export const main: Main = async api => {
 
   await using client = Client.create(loop, {
     versions: [HttpVersion.H2], // HTTP/1.1 is an optional extension and is not asked for here
-    tls: { roots },
+    tls: { roots, versions: [TlsVersion.V13] },
     quic: undefined,
     resolver: resolver.handle,
     limits: { headers: 64 * KIB, window: MIB, connection: 4 * MIB, streams: 100 },

@@ -61,8 +61,13 @@ Three kinds of thing, three rules, no exceptions.
 - **What is not release keeps its protocol name.** `shutdown` (a side of a stream), `api.quic.end`
   (CONNECTION_CLOSE), `api.http.drain` (GOAWAY), `unsubscribe`, `disarm` and `cancel` act on a resource and leave
   it allocated; it is still to be disposed.
-- **Owners.** A loop owns everything made on it. A `Dir` owns what was opened under it. Disposing an owner
-  disposes what it owns, in one call, and that is the only bulk release.
+- **Owners.** Every resource handle has exactly one owner, fixed at creation, and an owner disposes what it
+  owns (newest first) before itself, in one call: that is the only bulk release. A loop owns what is made on
+  it, including connections a listener accepted and the leases read on it; a QUIC endpoint owns its
+  connections, a connection its streams and its `h3` session; an HTTP client or server owns its exchanges, an
+  exchange its body; a `Dir` owns what was opened under it. A handle passed as an option is either
+  **consumed** (it takes the old handle's place in the tree) or **used** (shared, not owned: only
+  `http.client`'s `resolver`); its doc says which. The full rule is impl/00-conventions.md section 5.
 - **Garbage collection releases nothing.** While a resource is open its handle object is rooted by its owner, so
   it cannot be collected; after disposal the object is an inert husk that answers `BadHandle`
   (`api.handle.disposed(h)` is `true`).
@@ -110,7 +115,8 @@ side in one of three states (`ReadState`): idle, pulled, subscribed.
   its window) and goes to the next reader, pull or event.
 - **A sink is a table given whole.** `subscribe` takes every handler at once and delivery starts with that call,
   so no event can arrive before a handler exists. The handlers are read once and held natively.
-- **Handler rules.** Handlers run from the loop on the isolate thread, with a microtask checkpoint after each. A
+- **Handler rules.** Handlers run from the loop on the isolate thread; microtasks run after each batch of one
+  handle's events (one checkpoint per handle per turn, not per event). A
   returned promise is not awaited. A handler that throws is an uncaught exception of the program; `error` is
   called for I/O failures only.
 - **A subscription keeps nothing alive** (section 3).
@@ -129,7 +135,11 @@ One mechanism on every stream, whatever is underneath.
   the kernel's backpressure; for a QUIC stream it is MAX_STREAM_DATA; for an HTTP body it is WINDOW_UPDATE
   (HTTP/2) or the QUIC stream's credit (HTTP/3).
 - Disposing the lease returns the bytes. So "I am done with this chunk" and "the peer may send more" are one
-  statement, and a slow consumer slows the peer by doing nothing.
+  statement, and a slow consumer slows the peer by doing nothing. The credit is the length recorded when the
+  lease was made, so a program that detached the buffer itself (`transfer()`, to keep the bytes) still returns
+  it by disposing the lease.
+- Consuming a stream (`tls.client`, `h2.client`, ...) hands its unread input to the new owner first: bytes
+  already received are never lost by a handover.
 - A chunk a handler did not take with `event.buffer()` is recycled when the handler returns, and its bytes are
   returned then. A copying read (`readInto`) returns them at once.
 - `limits.window`, `limits.chunk` and `limits.send` are readable and settable per stream
@@ -255,7 +265,7 @@ Proposed; the crates and files named exist today and are where the work lands.
   that unwraps the receiver and dispatches on its kind to that kind's teardown, so "release" is one entry point
   per protocol, not one function per namespace. A `Lease` is a `Uint8Array` whose prototype adds the same
   `GetDispose` key. Configuration values use a third, empty prototype. Nothing is installed under a string key.
-- The owner (loop, or `Dir`) keeps a strong reference to the handle object of every open resource, so an open
+- The owner keeps a strong reference to the handle object of every open resource it owns, so an open
   resource is a GC root. Disposal drops that reference and the resource; the object stays as a husk.
 - The `#[class]` machinery stays for exactly this: a class per kind with a throwing constructor and no members
   but the dispose symbol. A native class cannot be in a snapshot, which costs nothing here: classes are made

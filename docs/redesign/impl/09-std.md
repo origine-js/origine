@@ -16,7 +16,9 @@ Declarations: [../types/std/](../types/std). `errors`, `abi` and `iana` are in [
 | Errors | A wrapper throws what the native threw. It creates an error only where the rows say (`deadline`, `readExact`, `Fs` helpers), with `OrigineError.of(kind, OP_NAME)` where `OP_NAME` is a module-level constant such as `const OP_READ_EXACT = 'stream.readExact'`. |
 | Constants | Every literal that is not 0, 1 or an empty value is a named module-level `const` (rule 6). |
 | Dispose | A wrapper's `[Symbol.asyncDispose]` / `[Symbol.dispose]` calls the handle's. There is no `close()`. |
-| Tests | One JS test file per module run by the managed test harness; the redesign's `examples/*.ts` run as integration tests. |
+| Tests | Two layers. **Unit**: every module is tested against a **fake `api`** (below), with no host and no socket, so a std task needs no native work to be done first. **Integration**: the redesign's `examples/*.ts` run on the real host once the natives of their stage exist. |
+| Fake `api` | `src/tests/std/fake_api.js` (task S0 in [README.md](README.md)): a frozen object of `Api`'s shape built with `origine:@std/api`'s `override`. An in-memory loop (`run`, `stat`, refs); streams as two byte queues with a `window`; leases as `Uint8Array`s whose dispose is counted; a `calls` log of every table call. A test asserts on results **and** on the call log (for example: `writeAll` loops `write` and awaits `writable`; no lease is left undisposed: `stat().leases === 0`). |
+| Snapshot safety | One test evaluates every std module with no `api` anywhere and asserts nothing throws and no module-level `let` exists (grep in the test: `rg "^let " src/js/std` must find nothing). |
 
 ## `loop`
 
@@ -32,7 +34,7 @@ Declarations: [../types/std/](../types/std). `errors`, `abi` and `iana` are in [
 | `timer.wait` / `waitUntil` / `disarm` | | The table functions. | |
 | `timer.arm(fire, ms, every)` | event | `api.timer.arm(handle, { fire }, ms, every)`. | |
 | `sleep(loop, ms)` | async | `await using timer = Timer.create(loop); await timer.wait(ms);` | |
-| `deadline(resource, ms, operation)` | async | `await using timer = Timer.create(resource.loop)`; `timer.arm(() => { fired = true; resource.cancel(); }, ms, 0)`; `try { return await operation } catch (e) { if (fired && OrigineError.is(e, ErrorKind.Canceled)) throw OrigineError.of(ErrorKind.TimedOut, OP_DEADLINE); throw e } finally { timer.disarm() }`. | The cancellation is the resource's own `cancel`, so every pending operation of that resource is cancelled, not only `operation`: say so in the doc comment. |
+| `deadline(resource, ms, operation)` | async | `await using timer = Timer.create(resource.loop)`; `timer.arm(() => { fired = true; resource.cancel(); }, ms, 0)`; `try { return await operation } catch (e) { if (fired && OrigineError.is(e, ErrorKind.Canceled)) throw OrigineError.of(ErrorKind.TimedOut, OP_DEADLINE); throw e } finally { timer.disarm() }`. | The cancellation is the resource's own `cancel`, so every pending operation of that resource is cancelled, not only `operation`: say so in the doc comment. The timer is created and disposed per call (`await using`), so a timeout never leaks a `Timer` handle: T on the fake api, `stat().handles` is the same before and after 1000 `deadline` calls. |
 
 ## `stream`
 
@@ -44,7 +46,7 @@ Declarations: [../types/std/](../types/std). `errors`, `abi` and `iana` are in [
 | `reader.readInto(buffer)` | async | `api.stream.readInto`. | |
 | `reader.readExact(buffer)` | async | Loop `readInto(buffer.subarray(filled))` until full; a 0 count before full: throw `UnexpectedEof`. | |
 | `reader.readToEnd(limit)` | async | Collect leases with `read(chunk)`; copy each into a growing `Uint8Array` (double the capacity, start at `limits.chunk`), dispose each lease right after copying; total above `limit`: throw `FileTooLarge`. Return the exact-size array. | |
-| `reader[Symbol.asyncIterator]()` | | An async generator: `for (;;) { const lease = await this.read(chunk); if (lease === undefined) return; yield lease; }`. | The consumer disposes each lease (`for await (using chunk of reader)`); the generator does not. |
+| `reader[Symbol.asyncIterator]()` | | An async generator: `for (;;) { const lease = await this.read(chunk); if (lease === undefined) return; yield lease; }`. | The consumer disposes each lease (`for await (using chunk of reader)`); the generator does not. An early `break` runs the generator's `return`: in a `finally`, cancel a read of this reader that is still pending. T: `break` after the first chunk, then `api.stream.readState(handle) === ReadState.Idle`. |
 | `reader[Symbol.dispose]()` | sync | `api.handle.cancel(handle)` if a read of this reader is pending; clear the stream's reader flag. | |
 | `stream.subscribe(handlers)` | event | `api.stream.subscribe(handle, handlers)`; return a `Subscription` whose `pause` / `resume` are the table's and whose `stop` is `unsubscribe`. | The handlers object is passed through unchanged. |
 | `stream.write(bytes)` | sync | `api.stream.write`. | |
@@ -79,10 +81,10 @@ Declarations: [../types/std/](../types/std). `errors`, `abi` and `iana` are in [
 | Member | Way | Method | Notes |
 | --- | --- | --- | --- |
 | `QuicEndpoint.create(loop)` | sync | `api.quic.endpoint`. | |
-| `endpoint.attach(socket)` | sync | `toSocketAddr(api.quic.attach(handle, socket.handle))`. | |
+| `endpoint.attach(socket)` | sync | `api.quic.attach(handle, socket.handle)`: returns the socket id (a number) to pass as `via`; `endpoint.socketAddr(id)` converts `api.quic.socketAddr`. | |
 | `endpoint.serve` / `accept` / `subscribe` | | Table functions; connections wrapped as `QuicConnection`. | |
 | `endpoint.connect(config, options)` | async | `const c = api.quic.connect(handle, config, { to, servername, via, limits }); const conn = new QuicConnection(TOKEN, loop, c); try { conn.#info = await (timeout ? deadline(conn, timeout, api.quic.handshake(c)) : api.quic.handshake(c)); return conn; } catch (e) { await c[Symbol.asyncDispose](); throw e; }`. | |
-| `QuicConnection` | class | `open` / `accept` wrap handles as `QuicStream`; `ended` is `api.quic.ended(handle)` fetched once at construction; `paths` converts addresses. | |
+| `QuicConnection` | class | `open` / `accept` wrap handles as `QuicStream`; `subscribe({ stream, closed })` for streams and `datagrams()` returning a reader / `subscribeDatagrams({ datagram })` for datagrams, two independent read sides as in the vtable; `ended` is `api.quic.ended(handle)` fetched once at construction; `paths` converts addresses. | |
 | `QuicStream` | class | Extends `Stream`; `id` and `direction` read once at construction; `reset` / `stop` call the table. | |
 
 ## `http`
@@ -92,7 +94,7 @@ Declarations: [../types/std/](../types/std). `errors`, `abi` and `iana` are in [
 | `Headers` | class | An array of `[lowercased name, value]` pairs in a private field. `append` validates the name against the token grammar and the value against CR / LF / NUL (throw `InvalidInput` via `OrigineError.of`). `get` / `getAll` / `has` compare lowercased. `toFields()` returns a frozen copy. | Pseudo fields (names starting with `:`) are refused: at message level they are the head's own properties. |
 | `Client.create(loop, options)` | sync | `api.http.client(loop.handle, options)`. | |
 | `client.fetch(url, init?)` | async | `const x = api.http.fetch(handle, { method: init.method ?? Method.Get, url, fields: fieldsOf(init.headers), body: init.body ?? Body.None }); try { const head = await (init.timeout ? deadline(exchangeResource, init.timeout, api.http.head(x)) : api.http.head(x)); return new Response(TOKEN, loop, x, head); } catch (e) { await x[Symbol.asyncDispose](); throw e; }`. | `fieldsOf` accepts a `Headers` or a `Fields` array. |
-| `Response` | class | Extends `Resource` over the exchange. `status`, `version`, `url`, `redirects` from the head; `headers = new Headers(head.fields)`; `body = Stream.from(loop, api.http.body(x))` created once. | |
+| `Response` | class | Extends `Resource` over the exchange. `status`, `version`, `url`, `redirects` from the head; `headers = new Headers(head.fields)`; `body = Stream.from(loop, api.http.body(x))` created once. | The body is a child of the exchange: disposing the `Response` disposes it. Disposing only `response.body` before the end resets the request (vtable rule). |
 | `response.bytes(limit)` / `text(limit)` | async | `using reader = this.body.reader(); return reader.readToEnd(limit)`; `text` then `tryDecodeUtf8` and throws `InvalidData` on `null`. | |
 | `response.trailers()` | async | `api.http.trailers(x)` wrapped in `Headers` when defined. | |
 | `Server.create` / `accept` / `subscribe` / `drain` | | Table functions; exchanges wrapped as `Exchange`. Async iterator as for `TcpListener`. | |
@@ -120,7 +122,7 @@ Declarations: [../types/std/](../types/std). `errors`, `abi` and `iana` are in [
 | `read(path, limit)` | | `openFile(dir, path, READ)`, `readToEnd(file, limit)`, dispose the file in `finally`. | `READ` and the other `OpenOptions` records are frozen module constants. |
 | `readToString(path, limit)` | | `read`, then `tryDecodeUtf8`; `null`: throw `InvalidData`. | |
 | `write(path, contents)` | | `openFile(dir, path, CREATE_TRUNCATE)`, write-all loop over `ops.write`, dispose. A string is `encodeUtf8`'d. | |
-| `readDir(path)` | | `openDir`, loop `ops.readDir(d, READ_DIR_BATCH)` until empty, dispose. | `READ_DIR_BATCH = 256`. |
+| `readDir(path)` | | `ops.listDir(dir, path)`, loop `ops.next(list, READ_DIR_BATCH)` until empty, dispose the list in `finally`. | `READ_DIR_BATCH = 256`. |
 | `tryExists(path)` | | `metadata`; `NotFound` → `false`; anything else is thrown. | No `exists()` that swallows errors. |
 | `copy(from, to)` | | Open both, loop `read` into one `COPY_CHUNK` buffer and write-all, dispose both; return the byte count. | `COPY_CHUNK = 64 KiB`, a named constant. |
 | the rest | | One table call each. | |

@@ -9,8 +9,8 @@ import { decodeUtf8, encodeUtf8 } from 'origine:@std/text';
 
 const MIB = 1 << 20;
 const ALPN_ECHO = 'echo'; // this program's own ALPN id
-const LIMITS: QuicLimits = { streams: { bidi: 16, uni: 0 }, window: { stream: MIB, connection: 4 * MIB }, send: MIB, idle: 30_000, datagram: 0 };
-const UDP = { send: MIB, window: 4 * MIB };
+const LIMITS: QuicLimits = { streams: { bidi: 16, uni: 0 }, window: { stream: MIB, connection: 4 * MIB }, send: MIB, idle: 30_000, datagram: 0, datagrams: 0 };
+const UDP = { send: MIB, window: 4 * MIB, chunk: 1500 };
 
 export async function roundTrip(api: Api, loop: Loop, server: SocketAddr): Promise<string> {
   await using endpoint = QuicEndpoint.create(loop);

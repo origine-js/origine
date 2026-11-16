@@ -2,7 +2,7 @@
     .name = .origine_rs,
     .version = "0.1.0",
     .fingerprint = 0x2a62d7d3d7759d7d,
-    .minimum_zig_version = "0.17.0",
+    .minimum_zig_version = "0.18.0-dev.935+ead8f5a7a",
     .paths = .{
         "build.zig",
         "build.zig.zon",

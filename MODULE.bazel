@@ -14,11 +14,8 @@ bazel_dep(name = "highway", version = "1.2.0")
 bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
 bazel_dep(name = "rules_shell", version = "0.3.0")
 
-single_version_override(
-    module_name = "rules_zig",
-    patches = ["//build/bazel:rules_zig-sdk-inputs.patch"],
-    patch_strip = 1,
-)
+# Vendored fork of rules_zig 0.17.0 (third_party/rules_zig/ORIGINE.md).
+local_path_override(module_name = "rules_zig", path = "third_party/rules_zig")
 
 single_version_override(module_name = "abseil-cpp", patches = ["//build/bazel:abseil-no-corefoundation.patch"], patch_strip = 1)
 single_version_override(module_name = "highway", patches = ["//build/bazel:highway.patch"], patch_strip = 1)
@@ -26,7 +23,12 @@ single_version_override(module_name = "highway", patches = ["//build/bazel:highw
 # Toolchains
 
 zig = use_extension("@rules_zig//zig:extensions.bzl", "zig")
-zig.toolchain(zig_version = "0.17.0", default = True)
+# Mach's nominated Zig (https://machengine.org/docs/nominated-zig): 2026.10.22-mach, a 0.18.0-dev build on
+# LLVM 23, the major of V8's Clang. Not in rules_zig's index, so build/bazel/zig-index.json lists it
+# (copied from https://machengine.org/zig/index.json). Offline or from a local copy of an archive:
+# `--distdir=<directory holding it>`.
+zig.index(file = "//build/bazel:zig-index.json")
+zig.toolchain(zig_version = "0.18.0-dev.935+ead8f5a7a", default = True)
 use_repo(zig, "zig_toolchains")
 
 # Keep in step with rust/rust-toolchain.toml (Cargo still uses it for Miri and maintenance).
@@ -75,11 +77,13 @@ http_archive(
     build_file = "//build/bazel:llvm.BUILD.bazel",
 )
 
-# Oldest macOS the binaries run on; MACOSX_DEPLOYMENT_TARGET overrides it per build.
-macos_sdk(name = "origine_macos_sdk", deployment_target = "15.0")
+# Oldest macOS the binaries run on and the CPU all code is compiled for; MACOSX_DEPLOYMENT_TARGET and
+# ORIGINE_CPU override them per build.
+macos_sdk(name = "origine_macos_sdk", deployment_target = "15.0", cpu = "apple-m1")
 
 register_toolchains(
     "@origine_llvm//:macos_arm64_toolchain",
+    "//build/bazel:zig_macos_arm64_toolchain",  # before @zig_toolchains: ours wins
     "@zig_toolchains//:all",
     "@rust_toolchains//:all",
 )

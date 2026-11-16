@@ -1,0 +1,19 @@
+load("@rules_zig//zig:defs.bzl", "zig_library", "zig_test")
+
+zig_test(
+    name = "test",
+    size = "small",
+    srcs = [
+        "test/a.zig",
+        "test/b.zig",
+    ],
+    main = "main.zig",
+    deps = [
+        ":pkg",
+    ],
+)
+
+zig_library(
+    name = "pkg",
+    main = "pkg/main.zig",
+)

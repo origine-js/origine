@@ -1,4 +1,6 @@
 load("@rules_zig//zig:defs.bzl", "zig_static_library")
+load("@rules_zig//zig:toolchain.bzl", "zig_target_toolchain")
+load(":platform.bzl", "ZIG_CPU")
 
 exports_files([
     "highway.patch",
@@ -9,14 +11,30 @@ exports_files([
     "lz4.BUILD.bazel",
     "mimalloc.BUILD.bazel",
     "nghttp2.BUILD.bazel",
-    "rules_zig-sdk-inputs.patch",
     "temporal-headers.BUILD.bazel",
+    "zig-index.json",
 ])
 
 platform(
     name = "macos_arm64",
     constraint_values = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
     visibility = ["//visibility:public"],
+)
+
+# Zig's target for the macOS arm64 platform. Its CPU is the one every other compiler targets
+# (platform.bzl); rules_zig's own toolchain leaves Zig's default, the machine Zig runs on, whose
+# features the pinned Clang/lld do not know.
+zig_target_toolchain(
+    name = "zig_macos_arm64",
+    target = "aarch64-macos",
+    cpu = ZIG_CPU,
+)
+
+toolchain(
+    name = "zig_macos_arm64_toolchain",
+    target_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+    toolchain = ":zig_macos_arm64",
+    toolchain_type = "@rules_zig//zig/target:toolchain_type",
 )
 
 # Zig's compiler runtime alone (native), for programs whose Zig code is ThinLTO bitcode

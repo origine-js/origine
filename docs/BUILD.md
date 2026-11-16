@@ -9,7 +9,7 @@ is a local package that fetches, patches, and builds V8 and exposes the `@v8`, `
 
 ## Requirements
 
-- Zig 0.17.0 and [uv](https://docs.astral.sh/uv/) (runs the Python build helpers)
+- Zig 0.18.0-dev, Mach's nominated 2026.10.22-mach (`build/bazel/zig-index.json`; `--distdir` for a local archive) and [uv](https://docs.astral.sh/uv/) (runs the Python build helpers)
 - Git, rsync, and network access to GitHub, Chromium's source/toolchain servers, and
   pkg.lightpanda.io for the first build. No credentials are needed.
 - macOS: Xcode or Command Line Tools. GN picks the SDK from `xcode-select` /

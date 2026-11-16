@@ -1,0 +1,31 @@
+module(name = "integration_tests")
+
+bazel_dep(name = "rules_zig", version = "0.0.0")
+bazel_dep(name = "platforms", version = "0.0.6")
+
+bazel_dep(name = "rules_cc", version = "0.1.1", dev_dependency = True)
+
+local_path_override(
+    module_name = "rules_zig",
+    path = "../../../..",
+)
+
+zig = use_extension("@rules_zig//zig:extensions.bzl", "zig")
+zig.index(file = "extra-versions.json")
+zig.toolchain(zig_version = "0.17.0-dev.135+9df02121d")
+zig.toolchain(
+    default = True,
+    zig_version = "0.17.0",
+)
+zig.toolchain(zig_version = "0.16.0")
+zig.toolchain(zig_version = "0.15.2")
+use_repo(zig, "zig_toolchains")
+
+bazel_dep(name = "toolchains_buildbuddy", version = "0.0.4", dev_dependency = True)
+
+buildbuddy = use_extension(
+    "@toolchains_buildbuddy//:extensions.bzl",
+    "buildbuddy",
+    dev_dependency = True,
+)
+use_repo(buildbuddy, "buildbuddy_toolchain")

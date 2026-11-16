@@ -5,6 +5,9 @@ build --show_result=10
 build --@rules_rust//rust/toolchain/channel:channel=nightly
 test --test_output=errors
 
+# V8's Clang is an LLVM main snapshot, newer than Abseil's attribute spelling (`lifetime_capture_by(this)`).
+build --per_file_copt=external/abseil-cpp\+.*@-Wno-deprecated-attributes
+
 # Local disk cache, shared by every output base and profile: switching between dev and a release
 # profile (whose C/C++ and Rust become bitcode in the same output paths) reuses earlier results
 # instead of recompiling. Kept under 20 GB by Bazel's own garbage collection.

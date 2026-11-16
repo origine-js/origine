@@ -11,6 +11,11 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolcha
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
+# V8 builds its own code with these off for Clang (its bazel/defs.bzl `is_clang` copts): the headers
+# use `offsetof` on non-standard-layout classes, and Abseil spells an attribute the pinned Clang has
+# renamed. A CcInfo does not carry a target's copts, so the parses repeat them.
+V8_CLANG_WARNING_FLAGS = ["-Wno-invalid-offsetof", "-Wno-deprecated-attributes"]
+
 def _clang_args(ctx, keep_resource_dir = False):
     cc_toolchain = find_cc_toolchain(ctx)
     features = cc_common.configure_features(
@@ -47,7 +52,7 @@ def _clang_args(ctx, keep_resource_dir = False):
             skip = True
         elif not flag.startswith("-flto"):
             args.append(flag)
-    return args, cc_toolchain
+    return args + V8_CLANG_WARNING_FLAGS, cc_toolchain
 
 def _v8_bindgen_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".rs")

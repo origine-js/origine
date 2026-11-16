@@ -2,7 +2,7 @@
     .name = .origine,
     .fingerprint = 0x150bb66fbc3d6918,
     .version = "0.0.0",
-    .minimum_zig_version = "0.17.0",
+    .minimum_zig_version = "0.18.0-dev.935+ead8f5a7a",
     .dependencies = .{
         .v8 = .{ .path = "lib/v8_zig" },
         .lz4 = .{ .path = "lib/lz4" },

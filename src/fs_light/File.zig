@@ -693,7 +693,7 @@ pub const PermissionsUnix = struct {
     /// Returns `true` if the chosen class has the selected permission.
     /// This method is only available on Unix platforms.
     pub fn unixHas(self: Self, class: Class, permission: Permission) bool {
-        const mask = @as(Mode, @backingInt(permission)) << @as(u3, @backingInt(class)) * 3;
+        const mask = @as(Mode, @backingInt(permission)) << (@as(u3, @backingInt(class)) * 3);
         return self.mode & mask != 0;
     }
 
@@ -824,7 +824,7 @@ pub fn readToEndAllocOptions(
     comptime alignment: std.mem.Alignment,
     comptime optional_sentinel: ?u8,
 ) !(if (optional_sentinel) |s| [:s]align(alignment.toByteUnits()) u8 else []align(alignment.toByteUnits()) u8) {
-    var list: std.ArrayListAligned(u8, alignment) = .empty;
+    var list: std.array_list.Aligned(u8, alignment) = .empty;
     errdefer list.deinit(allocator);
     try list.ensureTotalCapacityPrecise(allocator, (size_hint orelse 0) + 1);
     while (true) {

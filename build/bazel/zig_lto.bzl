@@ -13,6 +13,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_zig//zig:defs.bzl", "zig_static_library")
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", "ZigModuleInfo")
 load("//build/bazel:opt.bzl", "ZIG_MODES")
+load("//build/bazel:platform.bzl", "TARGET")
 
 # Clang's pre-link optimization of the IR Zig already optimized in that mode (the ThinLTO backend
 # at the link does the rest): none for debug, size for small.
@@ -23,7 +24,7 @@ def _zig_thinlto_impl(ctx):
     archive = ctx.actions.declare_file("lib" + ctx.label.name + ".a")
     ctx.actions.run(
         executable = ctx.executable._clang,
-        arguments = [ctx.attr.opt, "-flto=thin", "-x", "ir", "-c", ctx.file.bitcode.path, "-o", obj.path],
+        arguments = ["-target", TARGET, "-Wno-override-module", ctx.attr.opt, "-flto=thin", "-x", "ir", "-c", ctx.file.bitcode.path, "-o", obj.path],
         inputs = [ctx.file.bitcode],
         tools = ctx.attr._llvm_files[DefaultInfo].files,
         outputs = [obj],

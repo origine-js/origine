@@ -1,0 +1,30 @@
+config_setting(
+    name = "always",
+    values = {
+        "strip": "always",
+    },
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "never",
+    values = {
+        "strip": "never",
+    },
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "sometimes",
+    values = {
+        "strip": "sometimes",
+    },
+    visibility = ["//visibility:public"],
+)
+
+# Execute `bazel run //util:update_filegroups` to update this target.
+filegroup(
+    name = "all_files",
+    srcs = [":BUILD.bazel"],
+    visibility = ["//zig/config:__pkg__"],
+)

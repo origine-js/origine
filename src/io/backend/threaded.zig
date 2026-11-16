@@ -734,7 +734,7 @@ fn doSendfile(op: *Op) i64 {
             const rc = D.sendfile(in, out, start, &n, null, 0);
             if (rc == -1) {
                 const r = errResult();
-                if (n == 0 or r != neg(.INTR) and r != neg(.AGAIN)) return r;
+                if (n == 0 or (r != neg(.INTR) and r != neg(.AGAIN))) return r;
             }
             if (op.offset < 0) _ = sys.lseek(in, start + n, 0);
             return n;

@@ -663,8 +663,8 @@ fn iterateImpl(self: Dir, first_iter_start_value: bool) Iterator {
 }
 
 pub const Walker = struct {
-    stack: std.ArrayListUnmanaged(StackItem),
-    name_buffer: std.ArrayListUnmanaged(u8),
+    stack: std.ArrayList(StackItem),
+    name_buffer: std.ArrayList(u8),
     allocator: Allocator,
 
     pub const Entry = struct {
@@ -765,7 +765,7 @@ pub const Walker = struct {
 ///
 /// `self` will not be closed after walking it.
 pub fn walk(self: Dir, allocator: Allocator) Allocator.Error!Walker {
-    var stack: std.ArrayListUnmanaged(Walker.StackItem) = .empty;
+    var stack: std.ArrayList(Walker.StackItem) = .empty;
 
     try stack.append(allocator, .{
         .iter = self.iterate(),
@@ -2069,7 +2069,7 @@ pub fn deleteTree(self: Dir, sub_path: []const u8) DeleteTreeError!void {
     };
 
     var stack_buffer: [16]StackItem = undefined;
-    var stack = std.ArrayListUnmanaged(StackItem).initBuffer(&stack_buffer);
+    var stack = std.ArrayList(StackItem).initBuffer(&stack_buffer);
     defer StackItem.closeAll(stack.items);
 
     stack.appendAssumeCapacity(.{

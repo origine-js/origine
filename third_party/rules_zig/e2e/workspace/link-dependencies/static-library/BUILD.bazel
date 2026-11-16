@@ -1,0 +1,70 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_static_library", "zig_test")
+
+cc_library(
+    name = "add",
+    srcs = ["add.c"],
+    linkstatic = True,
+)
+
+zig_binary(
+    name = "binary",
+    main = "main.zig",
+    deps = [":add"],
+)
+
+zig_static_library(
+    name = "library",
+    main = "main.zig",
+    target_compatible_with = select({
+        # Zig 0.15.1 sometimes creates malformed archives
+        # https://github.com/ziglang/zig/issues/25069
+        "@zig_toolchains//:0.15.2": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [":add"],
+)
+
+zig_test(
+    name = "test",
+    size = "small",
+    main = "main.zig",
+    deps = [":add"],
+)
+
+genrule(
+    name = "output",
+    outs = ["output.actual"],
+    cmd = "$(execpath :binary) > $(OUTS)",
+    tools = [":binary"],
+)
+
+diff_test(
+    name = "output_test",
+    size = "small",
+    file1 = ":output.expected",
+    file2 = ":output.actual",
+)
+
+genrule(
+    name = "library-symbol",
+    srcs = [":library"],
+    outs = ["library-symbol.txt"],
+    # Test that `add` is not inlined into the Zig library, but remains an
+    # undefined symbol to be resolved later.
+    cmd = "$(NM) --undefined-only $(SRCS) | grep add > $(OUTS)",
+    toolchains = ["@bazel_tools//tools/cpp:current_cc_toolchain"],
+)
+
+build_test(
+    name = "build",
+    size = "small",
+    targets = [
+        ":binary",
+        ":library",
+        ":library-symbol",
+        ":test",
+    ],
+)

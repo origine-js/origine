@@ -219,8 +219,6 @@
     "https://bcr.bazel.build/modules/rules_swift/2.4.0/MODULE.bazel": "1639617eb1ede28d774d967a738b4a68b0accb40650beadb57c21846beab5efd",
     "https://bcr.bazel.build/modules/rules_swift/3.1.2/MODULE.bazel": "72c8f5cf9d26427cee6c76c8e3853eb46ce6b0412a081b2b6db6e8ad56267400",
     "https://bcr.bazel.build/modules/rules_swift/3.1.2/source.json": "e85761f3098a6faf40b8187695e3de6d97944e98abd0d8ce579cb2daf6319a66",
-    "https://bcr.bazel.build/modules/rules_zig/0.17.0/MODULE.bazel": "2c1c08adc986cfdb5fee97e21982cac846f8a20a6a8054ae9cab8b02721c2011",
-    "https://bcr.bazel.build/modules/rules_zig/0.17.0/source.json": "488f71f57c596ed9b7635ebeb28066b23c6fc1802c30749d06bdad261d7b04a2",
     "https://bcr.bazel.build/modules/stardoc/0.5.1/MODULE.bazel": "1a05d92974d0c122f5ccf09291442580317cdd859f07a8655f1db9a60374f9f8",
     "https://bcr.bazel.build/modules/stardoc/0.5.3/MODULE.bazel": "c7f6948dae6999bf0db32c1858ae345f112cacf98f174c7a8bb707e41b974f1c",
     "https://bcr.bazel.build/modules/stardoc/0.5.6/MODULE.bazel": "c43dabc564990eeab55e25ed61c07a1aadafe9ece96a4efabb3f8bf9063b71ef",
@@ -3795,17 +3793,18 @@
     "@@rules_zig+//zig:extensions.bzl%zig": {
       "general": {
         "bzlTransitiveDigest": "3oIkNT/aEIXDzKawzBxN0ik8Z+ne/GjyjyG9VRcQtnA=",
-        "usagesDigest": "lNce0953R/vMatW8esEtO+24FsVvtuyseOzU9dKiI9M=",
+        "usagesDigest": "FbI2Xu61h4SDAqLaQV/BlFVpn6SP3FS+equmq/4cVbU=",
         "recordedInputs": [
           "REPO_MAPPING:rules_zig+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:rules_zig+,bazel_tools bazel_tools",
+          "FILE:@@//build/bazel/zig-index.json 2780e67d188f3a42808698a418de1f57359b9fb0b5b49f0c94eeb7ed763f63d9",
           "FILE:@@rules_zig+//zig/private/versions.json 868467564510b7a7f1bae1d36ac90bf8bc6632f22243ab13bf2040e5cce026d2"
         ],
         "generatedRepoSpecs": {
-          "zig_0.17.0_aarch64-linux": {
+          "zig_0.18.0-dev.935_Pead8f5a7a_aarch64-linux": {
             "repoRuleId": "@@rules_zig+//zig/private/repo:zig_repository.bzl%zig_repository",
             "attributes": {
-              "url": "https://ziglang.org/download/0.17.0/zig-aarch64-linux-0.17.0.tar.xz",
+              "url": "https://pkg.hexops.org/zig/zig-aarch64-linux-0.18.0-dev.935+ead8f5a7a.tar.xz",
               "mirrors": [
                 "https://pkg.machengine.org/zig",
                 "https://zigmirror.hryx.net/zig",
@@ -3821,15 +3820,15 @@
                 "https://pkg.earth/zig",
                 "https://fs.liujiacai.net/zigbuilds"
               ],
-              "sha256": "9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8",
-              "zig_version": "0.17.0",
+              "sha256": "37902e91ffbdbaf3e62bf94ba3c7721da13a7d0dbf89a3378d30f5100d3ac0b2",
+              "zig_version": "0.18.0-dev.935+ead8f5a7a",
               "platform": "aarch64-linux"
             }
           },
-          "zig_0.17.0_aarch64-macos": {
+          "zig_0.18.0-dev.935_Pead8f5a7a_aarch64-macos": {
             "repoRuleId": "@@rules_zig+//zig/private/repo:zig_repository.bzl%zig_repository",
             "attributes": {
-              "url": "https://ziglang.org/download/0.17.0/zig-aarch64-macos-0.17.0.tar.xz",
+              "url": "https://pkg.hexops.org/zig/zig-aarch64-macos-0.18.0-dev.935+ead8f5a7a.tar.xz",
               "mirrors": [
                 "https://pkg.machengine.org/zig",
                 "https://zigmirror.hryx.net/zig",
@@ -3845,15 +3844,15 @@
                 "https://pkg.earth/zig",
                 "https://fs.liujiacai.net/zigbuilds"
               ],
-              "sha256": "b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a",
-              "zig_version": "0.17.0",
+              "sha256": "86917e13b3312d34f0f58d206986a7927dd608ce31f21712cace4758043c80ce",
+              "zig_version": "0.18.0-dev.935+ead8f5a7a",
               "platform": "aarch64-macos"
             }
           },
-          "zig_0.17.0_aarch64-windows": {
+          "zig_0.18.0-dev.935_Pead8f5a7a_aarch64-windows": {
             "repoRuleId": "@@rules_zig+//zig/private/repo:zig_repository.bzl%zig_repository",
             "attributes": {
-              "url": "https://ziglang.org/download/0.17.0/zig-aarch64-windows-0.17.0.zip",
+              "url": "https://pkg.hexops.org/zig/zig-aarch64-windows-0.18.0-dev.935+ead8f5a7a.zip",
               "mirrors": [
                 "https://pkg.machengine.org/zig",
                 "https://zigmirror.hryx.net/zig",
@@ -3869,15 +3868,15 @@
                 "https://pkg.earth/zig",
                 "https://fs.liujiacai.net/zigbuilds"
               ],
-              "sha256": "0a59d91fa1cb40cf068e9b0954434ce973500c7a2ea749f1e01af62cdab52d26",
-              "zig_version": "0.17.0",
+              "sha256": "f223e2be60eff6f1fe01c2824083f2b83d6c960530081f55d2202f688d71bc0a",
+              "zig_version": "0.18.0-dev.935+ead8f5a7a",
               "platform": "aarch64-windows"
             }
           },
-          "zig_0.17.0_x86_64-linux": {
+          "zig_0.18.0-dev.935_Pead8f5a7a_x86_64-linux": {
             "repoRuleId": "@@rules_zig+//zig/private/repo:zig_repository.bzl%zig_repository",
             "attributes": {
-              "url": "https://ziglang.org/download/0.17.0/zig-x86_64-linux-0.17.0.tar.xz",
+              "url": "https://pkg.hexops.org/zig/zig-x86_64-linux-0.18.0-dev.935+ead8f5a7a.tar.xz",
               "mirrors": [
                 "https://pkg.machengine.org/zig",
                 "https://zigmirror.hryx.net/zig",
@@ -3893,15 +3892,15 @@
                 "https://pkg.earth/zig",
                 "https://fs.liujiacai.net/zigbuilds"
               ],
-              "sha256": "1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026",
-              "zig_version": "0.17.0",
+              "sha256": "76258449f1088b6f80359944f9735a4c96e94246e553111155f0af6457ff8de4",
+              "zig_version": "0.18.0-dev.935+ead8f5a7a",
               "platform": "x86_64-linux"
             }
           },
-          "zig_0.17.0_x86_64-macos": {
+          "zig_0.18.0-dev.935_Pead8f5a7a_x86_64-macos": {
             "repoRuleId": "@@rules_zig+//zig/private/repo:zig_repository.bzl%zig_repository",
             "attributes": {
-              "url": "https://ziglang.org/download/0.17.0/zig-x86_64-macos-0.17.0.tar.xz",
+              "url": "https://pkg.hexops.org/zig/zig-x86_64-macos-0.18.0-dev.935+ead8f5a7a.tar.xz",
               "mirrors": [
                 "https://pkg.machengine.org/zig",
                 "https://zigmirror.hryx.net/zig",
@@ -3917,15 +3916,15 @@
                 "https://pkg.earth/zig",
                 "https://fs.liujiacai.net/zigbuilds"
               ],
-              "sha256": "4f9a1c5269aa17ebda5e6d3c2b89d6cbf36f7d2b22a0306e9ab98f25f95529c6",
-              "zig_version": "0.17.0",
+              "sha256": "95f4939ba491970a74001c291b7e88e73ff3505f5a9115e4e9b9af6eb9fec660",
+              "zig_version": "0.18.0-dev.935+ead8f5a7a",
               "platform": "x86_64-macos"
             }
           },
-          "zig_0.17.0_x86_64-windows": {
+          "zig_0.18.0-dev.935_Pead8f5a7a_x86_64-windows": {
             "repoRuleId": "@@rules_zig+//zig/private/repo:zig_repository.bzl%zig_repository",
             "attributes": {
-              "url": "https://ziglang.org/download/0.17.0/zig-x86_64-windows-0.17.0.zip",
+              "url": "https://pkg.hexops.org/zig/zig-x86_64-windows-0.18.0-dev.935+ead8f5a7a.zip",
               "mirrors": [
                 "https://pkg.machengine.org/zig",
                 "https://zigmirror.hryx.net/zig",
@@ -3941,8 +3940,8 @@
                 "https://pkg.earth/zig",
                 "https://fs.liujiacai.net/zigbuilds"
               ],
-              "sha256": "b5663f69581dcf391293fbf16c06cb80d81d806545ce618b4d0bab7f0eb8c428",
-              "zig_version": "0.17.0",
+              "sha256": "42bc8cf0c1293392ab0d0519e1e556f4f542a867cbeb4d081172482a3851a3d4",
+              "zig_version": "0.18.0-dev.935+ead8f5a7a",
               "platform": "x86_64-windows"
             }
           },
@@ -3950,28 +3949,28 @@
             "repoRuleId": "@@rules_zig+//zig/private/repo:toolchains_repo.bzl%toolchains_repo",
             "attributes": {
               "names": [
-                "zig_0.17.0_aarch64-linux",
-                "zig_0.17.0_aarch64-macos",
-                "zig_0.17.0_aarch64-windows",
-                "zig_0.17.0_x86_64-linux",
-                "zig_0.17.0_x86_64-macos",
-                "zig_0.17.0_x86_64-windows"
+                "zig_0.18.0-dev.935_Pead8f5a7a_aarch64-linux",
+                "zig_0.18.0-dev.935_Pead8f5a7a_aarch64-macos",
+                "zig_0.18.0-dev.935_Pead8f5a7a_aarch64-windows",
+                "zig_0.18.0-dev.935_Pead8f5a7a_x86_64-linux",
+                "zig_0.18.0-dev.935_Pead8f5a7a_x86_64-macos",
+                "zig_0.18.0-dev.935_Pead8f5a7a_x86_64-windows"
               ],
               "labels": [
-                "@zig_0.17.0_aarch64-linux//:zig_toolchain",
-                "@zig_0.17.0_aarch64-macos//:zig_toolchain",
-                "@zig_0.17.0_aarch64-windows//:zig_toolchain",
-                "@zig_0.17.0_x86_64-linux//:zig_toolchain",
-                "@zig_0.17.0_x86_64-macos//:zig_toolchain",
-                "@zig_0.17.0_x86_64-windows//:zig_toolchain"
+                "@zig_0.18.0-dev.935_Pead8f5a7a_aarch64-linux//:zig_toolchain",
+                "@zig_0.18.0-dev.935_Pead8f5a7a_aarch64-macos//:zig_toolchain",
+                "@zig_0.18.0-dev.935_Pead8f5a7a_aarch64-windows//:zig_toolchain",
+                "@zig_0.18.0-dev.935_Pead8f5a7a_x86_64-linux//:zig_toolchain",
+                "@zig_0.18.0-dev.935_Pead8f5a7a_x86_64-macos//:zig_toolchain",
+                "@zig_0.18.0-dev.935_Pead8f5a7a_x86_64-windows//:zig_toolchain"
               ],
               "zig_versions": [
-                "0.17.0",
-                "0.17.0",
-                "0.17.0",
-                "0.17.0",
-                "0.17.0",
-                "0.17.0"
+                "0.18.0-dev.935+ead8f5a7a",
+                "0.18.0-dev.935+ead8f5a7a",
+                "0.18.0-dev.935+ead8f5a7a",
+                "0.18.0-dev.935+ead8f5a7a",
+                "0.18.0-dev.935+ead8f5a7a",
+                "0.18.0-dev.935+ead8f5a7a"
               ],
               "exec_lengths": [
                 2,
@@ -4021,7 +4020,7 @@
     "@@rules_zig+//zig/zls:extensions.bzl%zls": {
       "general": {
         "bzlTransitiveDigest": "DYqd0XnCD3+Pk9qY95prwBE2Em4NkpZQLOjd72W2Lh0=",
-        "usagesDigest": "kOrP52crJGijpHNzo4S7msXvbGpfmzvkE4tuhpRWTsI=",
+        "usagesDigest": "vu8eTjFQHYSFLpKYBwMzmeQzSLv2sUMPOeztod14K3Q=",
         "recordedInputs": [
           "REPO_MAPPING:rules_zig+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:rules_zig+,bazel_tools bazel_tools",

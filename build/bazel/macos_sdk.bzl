@@ -9,6 +9,7 @@ def _macos_sdk_impl(ctx):
         sdk = result.stdout.strip()
     sdk = str(ctx.path(sdk).realpath)
     deployment_target = ctx.os.environ.get("MACOSX_DEPLOYMENT_TARGET") or ctx.attr.deployment_target
+    cpu = ctx.os.environ.get("ORIGINE_CPU") or ctx.attr.cpu
     ctx.file("identity.json", ctx.read(ctx.path(sdk + "/SDKSettings.json")))
 
     # The same toolchain's libclang, for bindgen (V8's Clang bundle ships none). Linked so actions
@@ -21,9 +22,10 @@ def _macos_sdk_impl(ctx):
     if not libclang.exists:
         fail("no libclang.dylib beside " + clang.stdout.strip())
     ctx.symlink(libclang, "libclang.dylib")
-    ctx.file("sdk_root.bzl", "SDK_ROOT = {}\nDEPLOYMENT_TARGET = {}\nLIBCLANG_DIR = {}\n".format(
+    ctx.file("sdk_root.bzl", "SDK_ROOT = {}\nDEPLOYMENT_TARGET = {}\nCPU = {}\nLIBCLANG_DIR = {}\n".format(
         repr(sdk),
         repr(deployment_target),
+        repr(cpu),
         repr(str(libclang.dirname)),
     ))
     ctx.file("BUILD.bazel", """
@@ -36,6 +38,9 @@ macos_sdk = repository_rule(
     implementation = _macos_sdk_impl,
     local = True,
     configure = True,
-    attrs = {"deployment_target": attr.string(mandatory = True, doc = "Oldest macOS the binaries run on.")},
-    environ = ["DEVELOPER_DIR", "ORIGINE_MACOS_SDK", "MACOSX_DEPLOYMENT_TARGET"],
+    attrs = {
+        "deployment_target": attr.string(mandatory = True, doc = "Oldest macOS the binaries run on."),
+        "cpu": attr.string(mandatory = True, doc = "The CPU every compiler targets, in LLVM's spelling (`apple-m1`); ORIGINE_CPU overrides it."),
+    },
+    environ = ["DEVELOPER_DIR", "ORIGINE_MACOS_SDK", "MACOSX_DEPLOYMENT_TARGET", "ORIGINE_CPU"],
 )

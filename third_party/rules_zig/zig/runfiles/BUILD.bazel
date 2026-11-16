@@ -1,0 +1,68 @@
+load(
+    "@rules_zig//zig:defs.bzl",
+    "zig_library",
+    "zig_static_library",
+    "zig_test",
+)
+
+_SRCS = [
+    "src/Directory.zig",
+    "src/discovery.zig",
+    "src/Manifest.zig",
+    "src/RepoMapping.zig",
+    "src/RPath.zig",
+    "src/Runfiles.zig",
+    "src/testutil.zig",
+]
+
+zig_library(
+    name = "runfiles",
+    srcs = _SRCS,
+    main = "runfiles.zig",
+    visibility = ["//visibility:public"],
+)
+
+zig_test(
+    name = "test",
+    size = "small",
+    srcs = _SRCS,
+    data = ["test-data.txt"],
+    main = "runfiles.zig",
+    deps = ["//zig/lib:libc"],
+)
+
+# Only used for documentation generation.
+zig_static_library(
+    name = "lib",
+    srcs = _SRCS,
+    extra_docs = ["guide.md"],
+    main = "runfiles.zig",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "docs",
+    srcs = [":lib"],
+    output_group = "zig_docs",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+# Execute `bazel run //util:update_filegroups` to update this target.
+filegroup(
+    name = "all_files",
+    srcs = [
+        ":BUILD.bazel",
+        ":guide.md",
+        ":runfiles.zig",
+        ":src/Directory.zig",
+        ":src/Manifest.zig",
+        ":src/RPath.zig",
+        ":src/RepoMapping.zig",
+        ":src/Runfiles.zig",
+        ":src/discovery.zig",
+        ":src/testutil.zig",
+        ":test-data.txt",
+    ],
+    visibility = ["//zig:__pkg__"],
+)

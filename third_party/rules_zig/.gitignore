@@ -1,0 +1,7 @@
+bazel-*
+.bazeliskrc
+.bazelrc.ic.user
+.bazelrc.user
+.idea/
+.ijwb/
+MODULE.bazel.lock

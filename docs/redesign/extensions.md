@@ -28,7 +28,7 @@ Today one feature is written in about ten places, and the host's init is a set o
 | its declarations | `types/*.d.ts`, `types/index.d.ts` |
 
 And the lifecycle is implicit: the Rust side is attached on first need (`ensureRust`), channels attach through a
-native of `api.host`, capabilities bind on first property access through a JS getter, a shell flag is parsed by a
+native of `api.sys.host`, capabilities bind on first property access through a JS getter, a shell flag is parsed by a
 function in `main.zig`, and tests replace the module table through `Config.modules`.
 
 ## An extension
@@ -47,10 +47,10 @@ compile in parallel, and a crate can only use what the crates it depends on expo
 
 | Field | Half | What it declares | Consumed by | From stage |
 | --- | --- | --- | --- | --- |
-| `name` | both | its name, the value of `Extension` in `origine:@std/abi` | the manifest, `api.host.extensions()`, isolate grants | 0 |
+| `name` | both | its name, the value of `Extension` in `origine:@std/abi` | the manifest, `api.sys.host.extensions()`, isolate grants | 0 |
 | `requires` | Zig | extensions it cannot work without | the order check (a missing one fails the build with both names) | 0 |
 | `optional` | Zig | extensions it uses when they are present | conditional compilation inside the extension; at run time a missing one is `Unsupported` | 0 |
-| `namespaces` | Zig (name, Zig table, availability) + Rust (natives) | the namespaces it adds to `api`. A namespace has exactly one owner; its table holds native functions, handle classes and nested frozen sub-tables, nothing else | realm binding; `Op` names; `types/api.d.ts` check | 0 |
+| `namespaces` | Zig (name, Zig table, availability) + Rust (natives) | the namespaces it adds to `api`, each by path (`net.quic`, `io.stream`, `fs`). A namespace has exactly one owner; a group (`sys`, `io`, `net`) has none and is assembled at realm build from the tables of the extensions present; its table holds native functions, handle classes and nested frozen sub-tables, nothing else | realm binding; `Op` names; `types/api/*.d.ts` check | 0 |
 | `available` | Zig | whether this host has the extension or one of its namespaces (today's `needs`, `Config.runtime == null`) | binding | 0 |
 | `std` | Zig | its `origine:@std/*` modules (JS source, pure natives) | the init loader, the engine and init snapshots | 0 |
 | `hooks` | both | its part in the lifecycle below | the host loops | 0 |
@@ -58,7 +58,7 @@ compile in parallel, and a crate can only use what the crates it depends on expo
 | state | both | its per-host state (a typed slot) and what it keeps per realm | the host | 0 |
 | `errors` | Rust or Zig | the `ErrorKind`s it raises and the context type of each | the generated `Kind` enum, `format`'s table, `ErrorContext` | 1 |
 | `abi` | Rust or Zig | the enums it adds to `origine:@std/abi` and `origine:@std/iana` | the generated tables and their declarations | 1 |
-| `kinds` | Rust | the handle classes it defines: teardown, sync or async dispose, `owned` | the handle templates, `[Symbol.dispose]` / `[Symbol.asyncDispose]` dispatch, `api.handle.*` | 2 |
+| `kinds` | Rust | the handle classes it defines: teardown, sync or async dispose, `owned` | the handle templates, `[Symbol.dispose]` / `[Symbol.asyncDispose]` dispatch, `api.io.handle.*` | 2 |
 | `ceiling` | Zig | the type of what an embedder grants it, with its default | `Host.Config.ceiling.<name>`, isolate grants | 2 |
 | `provides` / `slots` | Rust | what it plugs into another extension, and what others may plug into it | see "Extension points" | 2 |
 
@@ -147,10 +147,10 @@ extensions, below), and `types/index.d.ts`. Stage 0 generates nothing.
 | `Host.Config.extensions` (default: all compiled) | one host | this host does not have it. An embedder adds its own extensions here, and tests add theirs |
 | the extension's ceiling (default: its own) | one host | present but granted nothing; its functions throw `PermissionDenied` |
 
-A namespace is **always present** in `api`, whatever the switches: reading `api.quic` or destructuring it never
+A namespace is **always present** in `api`, whatever the switches: reading `api.net.quic` or destructuring it never
 throws. When its extension is not compiled or not in the host's set, the namespace is a table with the same
 function names in which every function throws `Unsupported` naming the extension (`PermissionDenied` when the
-extension is there but not available to this host). `api.host.extensions()` reports the host's set, and an
+extension is there but not available to this host). `api.sys.host.extensions()` reports the host's set, and an
 isolate grant's `extensions` is a subset of it: the child's `api` is built from the same template with the
 others as throwing tables. Enum tables and type declarations are complete in every build.
 
@@ -198,8 +198,8 @@ that uses it (`origine_ext_dns` has a `tls` feature).
 
 | Slot (owner) | Filled by | Effect | Stage |
 | --- | --- | --- | --- |
-| `stream::KIND` (`stream`) | `net` (TCP), `tls`, `quic`, `http` (bodies), `stdio` (pipes) | one `api.stream` table serves every byte stream | 2 |
-| `http::PROTOCOL` (`http`) | `h2`, `h3`, `http1` | `api.http` speaks the versions whose extensions are present; it needs at least one (build check) | 5 |
+| `stream::KIND` (`stream`) | `net` (TCP), `tls`, `quic`, `http` (bodies), `stdio` (pipes) | one `api.io.stream` table serves every byte stream | 2 |
+| `http::PROTOCOL` (`http`) | `h2`, `h3`, `http1` | `api.net.http` speaks the versions whose extensions are present; it needs at least one (build check) | 5 |
 | `dns::TRANSPORT` (`dns`) | `dns` itself (UDP, TCP), `tls` (DoT), `http` (DoH), `quic` (DoQ) | `Server.tls(...)` on a build without `tls` is `Unsupported` | 5 |
 | `graph::TRANSFORMER` (`graph`) | `typescript` (`ts`, `tsx`, `jsx`) | the init loader transforms `.ts` only when `typescript` is present | 7 |
 | `isolate::GRANT` (`isolate`) | every extension with a `ceiling` | each ceiling type knows how to narrow itself for a child isolate | 7 |
@@ -262,14 +262,14 @@ the handle and error machinery, the pure std modules). It has no `api` namespace
 
 **Build without TLS** (today's tree, after stage 0). Remove `"tls"` from `EXTENSIONS`. `origine_ext_tls`,
 `origine_tls`, rustls and AWS-LC are no longer built or linked, the `tls` paths inside `origine_ext_io` and
-`origine_ext_dns` are compiled out, `api.tls` is refused, DoT is refused in `api.dns`. No other file changes.
+`origine_ext_dns` are compiled out, `api.net.tls` is refused, DoT is refused in `api.net.dns`. No other file changes.
 
 **Build without QUIC** (after stage 4). Remove `"quic"` and `"h3"` from the manifest (the build would otherwise
-say `h3 requires quic`). ngtcp2 and nghttp3 are no longer built or linked, every function of `api.quic` and
-`api.h3` throws `Unsupported`, `HttpVersion.H3` is `Unsupported` in `api.http`, DoQ is `Unsupported` in `api.dns`.
+say `h3 requires quic`). ngtcp2 and nghttp3 are no longer built or linked, every function of `api.net.quic` and
+`api.net.h3` throws `Unsupported`, `HttpVersion.H3` is `Unsupported` in `api.net.http`, DoQ is `Unsupported` in `api.net.dns`.
 
-**Turn HTTP/1.1 on.** Add `"http1"`. `api.http` accepts `HttpVersion.H1`, the server answers HTTP/1.1 on its TCP
-listeners, `api.host.extensions()` lists `http1`.
+**Turn HTTP/1.1 on.** Add `"http1"`. `api.net.http` accepts `HttpVersion.H1`, the server answers HTTP/1.1 on its TCP
+listeners, `api.sys.host.extensions()` lists `http1`.
 
 **Add an extension** (say `sqlite`). Create `src/ext/sqlite/` (descriptor, std module, declarations, tests) and
 `rust/crates/ext/sqlite/` (natives, state); add its line to `src/ext/index.zig` and `rust/src/extensions.rs`,

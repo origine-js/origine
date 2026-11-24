@@ -32,12 +32,12 @@ loop take `api` itself.
 
 ```ts
 await using loop = Loop.create(api);                       // loop.api === api
-const listener = TcpListener.bind(loop, addr, { backlog }); // calls loop.api.tcp
+const listener = TcpListener.bind(loop, addr, { backlog }); // calls loop.api.net.tcp
 const fs = Fs.sync(api, api.fs.root('data', Access.Read)); // no loop: takes api
 const console = Console.create(api);
 ```
 
-So handing a library a narrowed `api` (`deny(api, ['udp', 'quic'])`) or a virtual one narrows everything the
+So handing a library a narrowed `api` (`deny(api, ['net.udp', 'net.quic'])`) or a virtual one narrows everything the
 library builds from it, with no global to patch and nothing bound at import time.
 
 ## Module map
@@ -54,10 +54,12 @@ embedded only when that extension is built; the modules with no namespace (`abi`
 | `api` | `override`, `deny`, `denied` | none | request / grant / narrow |
 | `loop` | `Loop`, `Resource`, `Subscription`, `Timer`, `sleep`, `deadline` | none | `Io`, `io.timer`, `Registration` |
 | `stream` | `Stream`, `Reader` | none | nine stream classes, `SendQueue`, `Direct` |
-| `net` | `IpAddr`, `SocketAddr`, `TcpStream`, `TcpListener`, `UdpSocket` | address parsing (pure) | `origine:@std/net`, `api.net` classes |
+| `net` | `IpAddr`, `SocketAddr`, `TcpStream`, `TcpListener`, `UdpSocket` | address parsing (pure) | `origine:@std/net`, the old `api.net` classes |
 | `tls` | `TlsConnector`, `TlsAcceptor`, `TlsStream` | none | `TlsClient`, `TlsServer`, `TlsStream*` |
 | `quic` | `QuicEndpoint`, `QuicConnection`, `QuicStream` | none | the draft's `Pull*` classes |
-| `http` | `Client` (`fetch`), `Response`, `Server`, `Exchange`, `Headers` | none | `api.http` sessions, pool, `fetch`, `HeaderList` |
+| `h2` | `H2Session`, `H2Frames` (`session.frames()`, async iterable) | none | `protocols.h2` classes |
+| `h3` | `H3Session`, `H3Events` (`session.events()`, async iterable) | none | none (declared, unsupported) |
+| `http` | `Client` (`fetch`), `Response`, `Server`, `Exchange`, `Headers` | none | the old `api.http` sessions, pool, `fetch`, `HeaderList` |
 | `dns` | `Server` (builders), `presets`, `Resolver` | none | `DnsServer`, `origine:@std/dns/presets` |
 | `fs` | `Fs`, `File` | none | `origine:@std/io`, `origine:@std/fs` |
 | `console` | `Console` | none | `origine:@std/debug` |
@@ -68,8 +70,8 @@ embedded only when that extension is built; the modules with no namespace (`abi`
 | `data` | `deepFreeze`, `snapshot` | freezing, copying (pure) | unchanged but for `snapshot`'s option |
 | `quansync` | `quansync`, `run` | none | unchanged |
 
-`api.h2` and `api.h3` have no wrapper: at frame level a class would only rename the table. Their numbers are in
-`iana` ([examples/h2-frames.ts](examples/h2-frames.ts)).
+`h2` and `h3` wrap a session so its read side can be iterated (`for await (const frame of session.frames())`: one
+active `frames()` at a time, `ResourceBusy` otherwise); the operations stay the table's, called with `session.handle` ([examples/h2-frames.ts](examples/h2-frames.ts)). Their numbers are in `iana`.
 
 ## Patterns
 
@@ -149,7 +151,7 @@ is how a memory or overlay file system plugs in.
   vtable's `Addr` record plus methods, so it is passed to the tables as it is. A name is never an address:
   resolve it with `Resolver` and pass the result.
 - **`tls`.** `TlsConnector.connect(under, servername)` does `client` + `handshake` and disposes `under` if the
-  handshake fails. Roots and identities are made with `api.tls` directly.
+  handshake fails. Roots and identities are made with `api.net.tls` directly.
 - **`quic`.** A `QuicStream` is a `Stream`, so everything written for streams works on it.
 - **`http`.** `client.fetch(url, init)` resolves a `Response` whose `body` is a `Stream`; `bytes(limit)` and
   `text(limit)` take a required limit. A response holds a connection slot until it is disposed, so it is a
@@ -158,7 +160,7 @@ is how a memory or overlay file system plugs in.
 - **`dns`.** `Server.udp(...)` and friends build the plain `DnsServer` record; a preset is such data. There is
   no default server.
 - **`fs`.** Rust's `std::fs` names in camelCase. Every read that returns a buffer takes a `limit`.
-- **`console`.** `log` writes a line to stdout, `error` to stderr, through `api.stdio.write`.
+- **`console`.** `log` writes a line to stdout, `error` to stderr, through `api.sys.stdio.write`.
 - **`graph`.** See [runtime.md](runtime.md).
 
 ## Deleted

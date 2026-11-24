@@ -1,5 +1,5 @@
-// `origine:@std/tls`: TLS over any stream. Pure JS over `api.tls`. Roots, identities and session caches are made
-// with the vtable directly (`api.tls.bundledRoots()`, `api.tls.identityFromPem(...)`): a wrapper would add nothing.
+// `origine:@std/tls`: TLS over any stream. Pure JS over `api.net.tls`. Roots, identities and session caches are made
+// with the vtable directly (`api.net.tls.bundledRoots()`, `api.net.tls.identityFromPem(...)`): a wrapper would add nothing.
 
 import type { Api, TlsClientOptions, TlsInfo, TlsServerOptions } from '../api.d.ts';
 import type { Stream } from 'origine:@std/stream';

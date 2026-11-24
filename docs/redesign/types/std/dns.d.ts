@@ -1,5 +1,5 @@
 // `origine:@std/dns`: server descriptions (plain data), public presets (data) and the resolver wrapper.
-// Pure JS over `api.dns`. A preset is never a default: a resolver always names its servers.
+// Pure JS over `api.net.dns`. A preset is never a default: a resolver always names its servers.
 
 import type { DnsRecord, DnsServer, Resolver as ResolverHandle, ResolverOptions } from '../api.d.ts';
 import type { Family } from 'origine:@std/abi';

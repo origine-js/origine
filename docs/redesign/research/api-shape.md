@@ -1,5 +1,7 @@
 # Report: api shape and glue removal (research, read-only)
 
+> **Layout note (2026-11).** This report was written against the flat `api.<namespace>` layout. `api` is now grouped (README decision 16): `host`, `stdio`, `time`, `random` are `api.sys.*`; `loop`, `handle`, `timer`, `stream` are `api.io.*`; `tcp`, `udp`, `tls`, `quic`, `h2`, `h3`, `http`, `dns` are `api.net.*`; `channel` and `snapshot` are `api.isolate.*`; `context` is `api.graph.context`. Paths and line numbers below are the old ones.
+
 Scope: `docs/redesign/` (README, api.md, std.md, extensions.md, types/, impl/00-09) against the code on
 `docs/api-redesign` and the QUIC branch `worktree-agent-a8e8feac5f9855c35` (bf64566). Citations are
 `file:line`. "Rule n" is the redesign README's eight rules.
@@ -241,13 +243,13 @@ interface QuicLimits { /* … */ readonly datagrams: number }   // datagrams que
 | # | Where | Flaw | Fix |
 | --- | --- | --- | --- |
 | H1 | types/api.d.ts:699, impl/06:43 | `h3.client(conn, …)` does **not** consume the conn ("stays the caller's to dispose"). `h2.client(under)` does consume. If the program disposes the conn, the session dangles. This breaks api.md:69-72 ("consuming is disposing"). | Make the session a child of the conn (§0.6): it takes the conn's stream read side, and disposing the conn disposes the session first. The conn stays usable for `info`, `paths`, `end` and datagrams. |
-| H2 | types/api.d.ts:685-694 | H3 is event-only (decision 15), but `H3Sink.data` hands out `DataEvent` leases with no stated credit rule. impl/06:42 says credit returns at lease dispose. The `DataEvent` type comment does not say so. | Say it in the type: "credit returns to the QUIC stream when the lease is disposed". `H3Options` needs a `window` (per-stream receive credit), otherwise the QUIC limits apply silently. |
+| H2 | types/api.d.ts:685-694 | H3 was event-only when this was written (decision 15, since amended: both modes, `client` takes no sink and `subscribe` does), but `H3Sink.data` hands out `DataEvent` leases with no stated credit rule. impl/06:42 says credit returns at lease dispose. The `DataEvent` type comment does not say so. | Say it in the type: "credit returns to the QUIC stream when the lease is disposed". `H3Options` needs a `window` (per-stream receive credit), otherwise the QUIC limits apply silently. |
 | H3 | types/api.d.ts:627-629 | An h2 DATA frame's lease is "memory only", with credit through `consume`. A program that disposes the lease and forgets `consume` stalls, which is by design. But the pull `next()` lease is created through the lease table with a dead `Weak` (impl/00:121), so `stat.leases` counts it. Good. | No change. Note in api.md §5 that `stat.leases` counts them too. |
 | H4 | impl/06:19 | Settings ACK: "verify nghttp2 acknowledges SETTINGS itself". It does, unless `NGHTTP2_OPT_NO_AUTO_PING_ACK`-like options are set. The frame-level contract (types/api.d.ts:648: "PINGs are not answered") requires `nghttp2_option_set_no_auto_ping_ack(1)`. There is no equivalent option for SETTINGS ACK. | State it: SETTINGS are acknowledged by the engine (RFC-required) and PINGs are not. Drop `ack` from `settings()`. Keep it on `ping()`. |
 
 ```ts
 interface H3Options { readonly headers: number; readonly qpack: number; readonly window: number }
-interface H3Vt { client(conn: QuicConn, options: H3Options, sink: H3Sink): H3Session /* a child of conn; takes its stream read side */ }
+interface H3Vt { client(conn: QuicConn, options: H3Options): H3Session /* amended: the sink moved to `subscribe`, `next` added */ ; /* was: client(conn, options, sink) */ /* a child of conn; takes its stream read side */ }
 // all H3 stream ids: number
 ```
 

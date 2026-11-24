@@ -12,9 +12,9 @@ no members; `IoTimer`, `IoTcp`, `IoUdp` and the `Timer` class with `promise` / `
 | `refs: Cell<u32>` | handles marked with `ref` |
 | `failed_refs: Cell<u32>` | ref'd handles whose resource failed (a stream after `error`, a listener whose accept failed fatally); maintained by the core's `fail` path and by `unref`/dispose |
 | `run: RefCell<Option<(Global<PromiseResolver>, Global<Promise>)>>` | the pending `run()` |
-| `object: RefCell<Option<Global<Object>>>` | the `Loop` handle itself, for `api.handle.loop` |
+| `object: RefCell<Option<Global<Object>>>` | the `Loop` handle itself, for `api.io.handle.loop` |
 
-## `api.loop`
+## `api.io.loop`
 
 | Function | Way | Method | Notes |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ no members; `IoTimer`, `IoTcp`, `IoUdp` and the `Timer` class with `promise` / `
 | `stat(loop)` | sync | Frozen `{ handles, refs, ops, leases, failed }`: `handles` = open handles in the loop's whole owner subtree (each `Owner` keeps a `count` it updates on adopt / release and reports up), `ops` = live Pendings of this loop, `leases` = `leases.len()`, `failed` = `failed_refs`. | `BadHandle` on a disposed loop. Update `LoopStat` in `types/api.d.ts` (`failed` added). |
 | `[Symbol.asyncDispose]` | async | The body of `Io::close`: 1 return the stored promise if closing. 2 owner teardown (conventions 5: every child, newest first, started at once). 3 detach every lease. 4 resolve `run`. 5 `HostState::begin_close` and let `step_draining` finish; the promise resolves when the runtime is gone (`closings`). | Never rejects. Operations in flight reject `Canceled` (`cancel_runtime`). T: a pending `accept` rejects `Canceled`; a second dispose returns the same promise. |
 
-## `api.handle`
+## `api.io.handle`
 
 `Owned` handles all implement one Rust trait so these four functions are written once.
 
@@ -45,7 +45,7 @@ extensions' `kinds` with `owned: true`).
 | `unref(h)` | sync | If `reffed`: clear it, `io.refs -= 1`; at 0 resolve `run`. | Idempotent; allowed on a disposed handle (no-op). Teardown calls the same code. |
 | `loop(h)` | sync | Return `io.object`. | `BadHandle` when the loop is disposed. |
 
-## `api.timer`
+## `api.io.timer`
 
 Core: `TimerCore { io, flags, ops, armed: RefCell<Option<AbortHandle>>, sink: RefCell<Option<Global<Function>>> }`.
 

@@ -20,6 +20,12 @@ export type BackendChoice = Values<typeof Backend>;
 
 export declare const Family: { readonly V4: 'v4'; readonly V6: 'v6'; readonly Any: 'any' };
 export type Family = Values<typeof Family>;
+/** The family of one address: `Any` only asks for either. */
+export type IpFamily = Exclude<Family, typeof Family.Any>;
+
+/** The URL schemes `api.net.http` speaks. */
+export declare const Scheme: { readonly Http: 'http'; readonly Https: 'https' };
+export type Scheme = Values<typeof Scheme>;
 
 export declare const FileKind: { readonly File: 'file'; readonly Dir: 'dir'; readonly Symlink: 'symlink'; readonly Other: 'other' };
 export type FileKind = Values<typeof FileKind>;
@@ -34,6 +40,16 @@ export type Stdio = Values<typeof Stdio>;
 /** A QUIC stream's direction. */
 export declare const Direction: { readonly Bidi: 'bidi'; readonly Uni: 'uni' };
 export type Direction = Values<typeof Direction>;
+
+/** The kinds of event `api.net.h3.next` answers (and `H3Sink` has a handler for each). */
+export declare const H3EventType: {
+  readonly Headers: 'headers';
+  readonly Data: 'data';
+  readonly End: 'end';
+  readonly Reset: 'reset';
+  readonly Goaway: 'goaway';
+};
+export type H3EventType = Values<typeof H3EventType>;
 
 /** The read side of a handle: free, taken by a pending pull, or taken by a subscription. */
 export declare const ReadState: { readonly Idle: 'idle'; readonly Pull: 'pull'; readonly Event: 'event' };
@@ -104,7 +120,7 @@ export type Protocol = Values<typeof Protocol>;
 
 /**
  * The extensions: the units the runtime is built from (../extensions.md). A build has a subset, a host may be given
- * fewer, and `api.host.extensions()` lists what is there. The value is the extension's name in the manifest.
+ * fewer, and `api.sys.host.extensions()` lists what is there. The value is the extension's name in the manifest.
  * This table, like every table here, is complete in every build: a name whose extension is absent is still a
  * value, and using what it stands for is `Unsupported`.
  */
@@ -122,7 +138,7 @@ export declare const Extension: {
   readonly H2: 'h2';
   readonly H3: 'h3';
   readonly Http: 'http';
-  /** HTTP/1.1 for `api.http`. Optional and off in the default build. */
+  /** HTTP/1.1 for `api.net.http`. Optional and off in the default build. */
   readonly Http1: 'http1';
   readonly Dns: 'dns';
   readonly Channel: 'channel';

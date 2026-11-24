@@ -22,7 +22,7 @@ function counting(ops: FsOps<'sync'>, count: { opens: number }): FsOps<'sync'> {
 export async function runPlugin(api: Api): Promise<number> {
   const count = { opens: 0 };
   // What the plugin gets: no network, no isolates, and a file table that is watched.
-  const narrowed = override(deny(api, ['tcp', 'udp', 'quic', 'http', 'dns', 'isolate']), {
+  const narrowed = override(deny(api, ['net.tcp', 'net.udp', 'net.quic', 'net.http', 'net.dns', 'isolate']), {
     fs: Object.freeze({ ...api.fs, sync: counting(api.fs.sync, count) }),
   });
 
@@ -38,12 +38,12 @@ export async function runPlugin(api: Api): Promise<number> {
   });
 
   using graph = api.graph.create();
-  using context = await api.context.create({
+  using context = await api.graph.context.create({
     loader,
     graph,
     codeGeneration: false,
     preload: [{ source: PRELOAD, values: { api: narrowed } }],
   });
-  await api.context.import(context, ENTRY);
+  await api.graph.context.import(context, ENTRY);
   return count.opens; // the context, the graph and the directory are disposed here, in reverse order
 }

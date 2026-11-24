@@ -1,5 +1,5 @@
 // `origine:@std/loop`: the loop, the base of every wrapper around a loop-owned handle, and timers.
-// Pure JS over `api.loop`, `api.handle` and `api.timer`. A `Loop` remembers the `api` it was made with, so
+// Pure JS over `api.io.loop`, `api.io.handle` and `api.io.timer`. A `Loop` remembers the `api` it was made with, so
 // everything created from it uses the same tables: pass a narrowed or virtual `api` here and it applies below.
 
 import type { Api, Loop as LoopHandle, LoopOptions, LoopStat, Owned, Timer as TimerHandle } from '../api.d.ts';
@@ -49,7 +49,7 @@ export declare class Subscription implements Disposable {
 export declare class Timer extends Resource<TimerHandle> {
   static create(loop: Loop): Timer;
   wait(ms: number): Promise<void>;
-  /** `deadline` is a value of `api.time.monotonic()`. */
+  /** `deadline` is a value of `api.sys.time.monotonic()`. */
   waitUntil(deadline: number): Promise<void>;
   /** Calls `fire` after `ms`, then every `every` milliseconds (0: once), until `disarm` or disposal. */
   arm(fire: () => void, ms: number, every: number): void;

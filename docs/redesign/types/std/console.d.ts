@@ -1,4 +1,4 @@
-// `origine:@std/console`: line output through `api.stdio.write`. Pure JS.
+// `origine:@std/console`: line output through `api.sys.stdio.write`. Pure JS.
 // It replaces `origine:@std/debug`, whose `eprintln` wrote to stderr without a capability.
 
 import type { Api } from '../api.d.ts';

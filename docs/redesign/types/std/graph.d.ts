@@ -1,5 +1,5 @@
 // `origine:@std/graph`: what a realm may load, as data. Pure JS: these are validated, frozen descriptors that
-// `api.context` and `api.graph` take. One module replaces `graph/module`, `graph/resolve`, `graph/resolve/layers`,
+// `api.graph.context` and `api.graph` take. One module replaces `graph/module`, `graph/resolve`, `graph/resolve/layers`,
 // `graph/import`, `graph/providers` and `graph/cache`.
 //
 // The model: a `Loader` is an ordered list of stages. A stage may `resolve` (specifier to id) and may `load`
@@ -19,7 +19,7 @@ export interface Native<K extends string> {
 
 export interface ResolveRequest {
   readonly specifier: string;
-  /** The id of the importing module; `undefined` for an import from a script or `api.context.import`. */
+  /** The id of the importing module; `undefined` for an import from a script or `api.graph.context.import`. */
   readonly referrer: string | undefined;
   readonly attributes: Readonly<Record<string, string>>;
 }

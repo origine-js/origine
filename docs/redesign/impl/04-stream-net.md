@@ -18,7 +18,7 @@ bridge and JS streams).
 | no self-close | Delete `Conn::settle` and the `peer_ended` / `write_ended` close rule (`conn.rs`: "A stream closes itself once both are"). The core is closed only by dispose. | `end` in event mode is delivered once. |
 | protocol tag | The handle's `protocol` brand is only a TypeScript type; natively `tcp.local(stream)` checks `kind.protocol() == Protocol::Tcp` and is a `TypeError` otherwise. | |
 
-## `api.stream`
+## `api.io.stream`
 
 | Function | Way | Method | Notes |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ bridge and JS streams).
 | `from(loop, ops, limits)` | sync | Generalise `JsStream::adopt` (`sockstream.rs`): read the own function properties `read`, `write`, `writable`, `shutdown` and the method keyed by `Symbol.asyncDispose`; keep the object as a `Global` in the extension state; build a `Conn` whose kind is the JS stream (its `fill` calls `ops.read(len)` and copies the result, its `send` loops `ops.write` / `await ops.writable()` as `put_more` does today). | Every call into `ops` runs on the isolate thread from the completion queue. A rejection that is an `OrigineError` fails the stream with that kind; any other value with `Unexpected`; a value of the wrong type with `InvalidData`; `subject` is the method name. Disposing the handle calls `ops[Symbol.asyncDispose]()` once, without awaiting. |
 | `[Symbol.asyncDispose]` | async | Teardown (conventions 6): abort both pumps, drop the outbox (pending `flush` / `writable` reject `Canceled`), `kind.close()`, resolve when the descriptor's close op completed. | Queued unsent bytes are discarded: say so in the std doc comment (it is `shutdown(Write)` then dispose for a clean end). |
 
-## `api.tcp`
+## `api.net.tcp`
 
 | Function | Way | Method | Notes |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ bridge and JS streams).
 | `local(h)` | sync | `Front::local_addr` → an `Addr` record. | `BadHandle` when disposed; `NotConnected` for an unbound stream. |
 | `peer(s)` | sync | `Front::peer_addr`. | `NotConnected` before `connect` resolved. |
 
-## `api.udp`
+## `api.net.udp`
 
 Core: a `Conn` of kind `Datagram` plus `out: VecDeque<(Vec<u8>, Option<SocketAddr>)>` with a byte count, and
 its own `Credit`.

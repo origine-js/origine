@@ -3,7 +3,7 @@
 These rows are the least grounded: the sources were read as outlines only. Each "verify" names what to read
 first.
 
-## `api.channel` (Rust, `rust/crates/ext/channel/`)
+## `api.isolate.channel` (Rust, `rust/crates/ext/channel/`)
 
 Starts from `channel.rs`: a process-wide registry of channel ends (`find`, `add_end`), `try_send` / `try_recv`,
 parked waits settled by `service()`, and the move of ports between isolates (`check_port`, `move_out`,
@@ -20,7 +20,7 @@ The `Port` kind holds both end ids of one side (`tx`, `rx`) and replaces the JS 
 | `subscribe(port, sink)` / `unsubscribe` | event | New: a hub per port in the extension slot; `service()` delivers queued messages to `sink.message` and then `sink.end()` once. | Sink `{ message, end }` required. A subscribed port does not keep the isolate alive. |
 | `[Symbol.dispose]` | sync | `channel_close` / `close_handle`. | The peer's reads end after what was sent is read. |
 
-## `api.isolate`, `api.snapshot` (Zig, `src/ext/isolate/`)
+## `api.isolate`, `api.isolate.snapshot` (Zig, `src/ext/isolate/`)
 
 Starts from `src/api/isolate.zig` (`spawn(init, args_json, env_json, done, data, snapshot)`, `terminate`,
 `outcome`, `failure`), `thread_isolate.zig` (`ThreadIsolate`, `Options`, `Outcome`) and `snapshot.zig`
@@ -39,7 +39,7 @@ Starts from `src/api/isolate.zig` (`spawn(init, args_json, env_json, done, data,
 Dropped: `Snapshot.fromRaw`, `blob()`, `CreateConfig`. A `Snapshot` is a configuration value (reference
 counted, collected).
 
-## `api.graph`, `api.context` (Zig, `src/ext/graph/`)
+## `api.graph`, `api.graph.context` (Zig, `src/ext/graph/`)
 
 Starts from `src/api/graph.zig` and `context.zig` (the natives listed in `bindCapability`: `graph.create`,
 `graph.close`, `graph.handler`, `graph.layer`, `graph.hook`, `graph.transform`, `graph.readSource`,

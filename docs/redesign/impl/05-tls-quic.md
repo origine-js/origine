@@ -1,6 +1,6 @@
 # `tls`, `quic` (Rust, `rust/crates/ext/tls/`, `ext/quic/`)
 
-## `api.tls`
+## `api.net.tls`
 
 Starts from `tls.rs` (natives and classes) over `origine_tls` (`config.rs`: `ClientOptions`, `ServerOptions`,
 `TlsClient`, `TlsServer`; `stream.rs`: `TlsStream::connect` / `accept` / `read` / `write` / `shutdown` / `info`)
@@ -29,7 +29,7 @@ Stream behaviour of the TLS kind (in `Socket`, `net.rs`, unchanged): `fill` is `
 `close_notify` is `UnexpectedEof`; `try_write` returns 0; `finish_write` sends `close_notify` then ends the
 transport's write side. Backpressure is rustls' buffers plus the stream's window.
 
-## `api.quic`
+## `api.net.quic`
 
 Starts from the branch `worktree-agent-a8e8feac5f9855c35` (commit `bf64566`): `origine_quic` (sans-io
 `Connection`, `Endpoint`, and `driver::Handle` with `listen`, `connect`, `accept_connected`, `accept`, `event`,
@@ -62,7 +62,7 @@ Cores:
 | `clientConfig(options)` | sync | `TlsClient::quic(ClientOptions)` (branch). | `alpn` empty: `TypeError`. No `versions` key (TLS 1.3 only). |
 | `serverConfig(options)` | sync | `TlsServer::quic`. | |
 | `endpoint(loop)` | sync | `driver::new(Endpoint::client())`; no task until a socket is attached. | |
-| `attach(ep, socket)` | sync | 1 take the UDP core's socket: it must be unconnected and idle (`ResourceBusy` otherwise); consume the handle. 2 add it to the endpoint's `Datagrams` transport (the branch's multi-socket transport in `quic.rs`). 3 on the first attach spawn `driver::run(handle, transport)` on the loop (a pump). 4 return the socket's **id** on this endpoint: its index in `sockets`, a `number` (research Q3). | A connected UDP socket: `InvalidInput`. Its address is `api.quic.socketAddr(ep, id)` (new, sync). Change `attach` to `→ number` and add `socketAddr(endpoint, id): Addr` in `types/api.d.ts`. |
+| `attach(ep, socket)` | sync | 1 take the UDP core's socket: it must be unconnected and idle (`ResourceBusy` otherwise); consume the handle. 2 add it to the endpoint's `Datagrams` transport (the branch's multi-socket transport in `quic.rs`). 3 on the first attach spawn `driver::run(handle, transport)` on the loop (a pump). 4 return the socket's **id** on this endpoint: its index in `sockets`, a `number` (research Q3). | A connected UDP socket: `InvalidInput`. Its address is `api.net.quic.socketAddr(ep, id)` (new, sync). Change `attach` to `→ number` and add `socketAddr(endpoint, id): Addr` in `types/api.d.ts`. |
 | `serve(ep, config, limits)` | sync | `handle.listen(tls, limits)`; false (already serving): `ResourceBusy`. | `limits` → `origine_quic::Limits { bidi, uni, stream_window, connection_window, idle, datagram_size }`; `limits.send` and `limits.datagrams` (queued count) are kept in the endpoint. Add `datagrams` to `QuicLimits` in `types/api.d.ts`. |
 | `accept(ep)` | async | `handle.accept_connected()`; wrap the id as a `ConnCore`, start its event task, resolve the handle. | `Canceled`. `None` (stopped): `Canceled`. |
 | `subscribeEndpoint` / `unsubscribeEndpoint` | event | A task that loops `accept_connected` and delivers `connection`. | Sink `{ connection, error }`. |

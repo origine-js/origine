@@ -12,7 +12,7 @@ const ONCE = 0;
 const EXIT_OK = 0;
 const EXIT_EMPTY = 1;
 
-export const main: Main = async ({ loop: loops, tcp, stream, handle, timer }) => {
+export const main: Main = async ({ io: { loop: loops, stream, handle, timer }, net: { tcp } }) => {
   await using loop = loops.create(); // disposed last: disposes whatever is still open on it
   await using conn = tcp.socket(loop);
   await using watchdog = timer.create(loop);

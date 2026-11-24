@@ -11,6 +11,8 @@
     "origine:@std/net": "./types/std/net.d.ts",
     "origine:@std/tls": "./types/std/tls.d.ts",
     "origine:@std/quic": "./types/std/quic.d.ts",
+    "origine:@std/h2": "./types/std/h2.d.ts",
+    "origine:@std/h3": "./types/std/h3.d.ts",
     "origine:@std/http": "./types/std/http.d.ts",
     "origine:@std/dns": "./types/std/dns.d.ts",
     "origine:@std/fs": "./types/std/fs.d.ts",

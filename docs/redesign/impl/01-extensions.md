@@ -74,7 +74,7 @@ pub const Extension = struct {
 };
 
 pub const Namespace = struct {
-    /// The key in the glue's `native` object.
+    /// The key in the glue's `native` object. From stage 1 this field is `path` (see "Paths and groups"): `"net.quic"`.
     name: []const u8,
     /// Zig natives: the object for one realm, a `binding.object` table over `*ScopeState`. Null: Rust only.
     build: ?*const fn (binding.Env, *ScopeState) anyerror!v8.Object = null,
@@ -119,7 +119,7 @@ pub const all = .{ @import("host/ext.zig").extension, @import("graph/ext.zig").e
     (if (on.dns) .{@import("dns/ext.zig").extension} else .{}) ++
     .{ @import("channel/ext.zig").extension, @import("isolate/ext.zig").extension };
 /// Every namespace in the tree with its owner, compiled or not: a disabled one is refused by name.
-pub const known = [_]struct { namespace: []const u8, extension: []const u8 }{ ... };
+pub const known = [_]struct { namespace: []const u8, extension: []const u8 }{ ... }; // from stage 1: { path, extension, functions }
 comptime { ext.checkOrder(all); }
 ```
 
@@ -128,6 +128,54 @@ A disabled extension's file is not imported, so it is not compiled.
 Deferred, do **not** add in stage 0: `kinds` (stage 2), `errors` and `abi` (stage 1), `ceiling` (stage 2;
 `Config.fs`, `Config.net`, `Config.runtime`, `Config.isolates` and `origine_api_cfg` stay as they are),
 `provides` / `slots` (stage 2), a Zig `poll` hook (stage 2; `Host.settle` is not touched).
+
+### Paths and groups (the descriptor is ready in stage 0, the paths arrive from stage 1)
+
+README decision 16 groups `api`: `api.sys`, `api.io` and `api.net` are groups of tables; `api.fs`, `api.isolate` and
+`api.graph` are tables that hold sub-tables. Stage 0 changes no name (`Namespace.name` stays the glue's key); it only
+makes the descriptor able to say where a namespace goes, so the stages that create namespaces do not touch `ext.zig`
+again.
+
+| Item | Decided |
+| --- | --- |
+| Path | `Namespace.name` becomes `path` in stage 1, the first stage that creates a namespace under a group. A path has one segment (`fs`, `isolate`, `graph`) or two (`net.quic`, `io.stream`, `isolate.channel`, `graph.context`). Stage 0 entries are one-segment paths equal to today's glue keys. |
+| Groups | `sys`, `io`, `net`, written once in `src/ext/groups.zig` (`pub const groups = [_][]const u8{ "sys", "io", "net" };`). A group has no owner, no natives, no `available`: it is data, and it is always present. A two-segment path whose first segment is a group is a **member** of it. |
+| Sub-tables | A two-segment path whose first segment is not a group is a **sub-table**: it is mounted into the table of its first segment (`isolate.channel` into `isolate`, `graph.context` into `graph`). Its owner is the parent's owner or an extension the parent's owner `requires` (`isolate` requires `channel`), so the child exists when the parent is built. |
+| Names | The last segment is the namespace's **leaf** and is unique in the whole tree. Op names stay `<leaf>.<fn>` (`quic.connect`, not `net.quic.connect`), so `Op` of `origine:@std/abi`, the errors' `op` field and every `#[native(path = "…")]` are unchanged by grouping. The Zig entry joins them: `path = "net.quic"`, `rust = "quic"`. |
+| `checkOrder` | Also a compile error unless: paths are unique; leaves are unique; every path has one or two segments; a member's group is in `groups`; a sub-table's parent path exists and its owner rule above holds; no leaf equals a group name. |
+| `known` (E1b) | One entry per path of every extension, compiled or not: `{ extension, path, functions[] }`. Group membership is derived from it, so a build without `quic` still has a `net.quic` member, as a stub. |
+| `find(path)` | The extension that owns `path`, and whether it is compiled. Replaces `find(name)` when the paths arrive. |
+
+**Assembly** (stage 0: `bindNamespace` serves each glue key as today; stages 1 to 5: `api` is built by L2 for the
+migrated paths and by `bindNamespace` for the rest; stage 6: L2 only). A realm's `api` comes from one template:
+
+1. `api` has one lazy data property per top-level table path (`fs`, `isolate`, `graph`) and one data property per
+   group. The properties exist whatever the build: they come from `known`, not from the compiled set.
+2. A group object is created with the template, frozen, null-prototype, with one lazy data property per member
+   path in `known`. Reading a member builds its table once and caches it in the realm slot under its path, so
+   `api.net.tcp === api.net.tcp` and destructuring `const { tcp } = api.net` never throws.
+3. Building a table: extension compiled and `available` -> `build` plus the Rust natives of the leaf, as
+   `bindNamespace` does today; else a **stub** with the same keys from `known`, whose functions throw
+   `Unsupported` (`PermissionDenied` when `available` is false).
+4. A sub-table is built with its parent, before the parent is frozen, and set on it under its leaf name
+   (`api.isolate.channel`); a missing child is a stub like any other.
+5. Isolate grants change which extensions are compiled-and-available for the child, not the shape: the child's
+   `api` is the same template with stub tables for the extensions it was not granted.
+6. Nothing in the groups is a native: `deny`, `denied` and `override` are `origine:@std/api` and work on paths
+   (`'net.quic'`), so no native knows what a group is except the builder.
+
+| Stage | Paths that appear |
+| --- | --- |
+| 0 | none: glue keys. `known` and `Namespace` carry them as one-segment paths. |
+| 1 | `sys.host`, `sys.stdio`, `sys.time`, `sys.random` |
+| 2 | `io.loop`, `io.handle`, `io.timer`, `io.stream`, `net.tcp`, `net.udp` |
+| 3 | `net.tls`, `fs` |
+| 4 | `net.quic`, `net.h2`, `net.h3` |
+| 5 | `net.http`, `net.dns` |
+| 7 | `graph`, `graph.context`, `isolate`, `isolate.channel`, `isolate.snapshot` |
+
+Until a path appears, its old glue key is served by `bindNamespace` and is not reachable from the new `api`
+(L2's "unmigrated namespaces served through stage 0's `bindNamespace`").
 
 ## 4. The Rust descriptor
 
@@ -295,7 +343,7 @@ host      Host.destroy      below
 
 | Item | Method | Notes |
 | --- | --- | --- |
-| `bindNamespace(state, call, name, native)` | Replaces `bindCapability` (`host.zig:734-856`). `name` is the capability the glue asks for. Find the extension that owns it. Not compiled, or `available` false -> `error.PermissionDenied`, as today (`host.zig:820,845-848`). Else, for each namespace of that extension whose own `available` holds: call `build` and `binding.set` each key of the result on `native`; if `rust != null`, `ensureRust` then `installRustNatives(env, native, state, rust)`. | The bodies of the `switch` become the `build` functions of `host`, `fs`, `graph`, `isolate`. Keep the "graph and context share one object, install once" rule (`host.zig:809-816`). The glue (`src/js/glue/`), its `Module` enum, `needs`, `late`, `rustNamespaces` are **not** touched. |
+| `bindNamespace(state, call, name, native)` | Replaces `bindCapability` (`host.zig:734-856`). `name` is the capability the glue asks for (a glue key in stage 0; from stage 1 the glue asks for the keys that have not migrated and L2 builds the others by path). Find the extension that owns it. Not compiled, or `available` false -> `error.PermissionDenied`, as today (`host.zig:820,845-848`). Else, for each namespace of that extension whose own `available` holds: call `build` and `binding.set` each key of the result on `native`; if `rust != null`, `ensureRust` then `installRustNatives(env, native, state, rust)`. | The bodies of the `switch` become the `build` functions of `host`, `fs`, `graph`, `isolate`. Keep the "graph and context share one object, install once" rule (`host.zig:809-816`). The glue (`src/js/glue/`), its `Module` enum, `needs`, `late`, `rustNamespaces` are **not** touched. |
 | `installRustNatives` | As today (`host.zig:402-436`) without the `needs` switch. | |
 | `ensureRust`, `attachChannels` | Stay (`host.zig:439-452`): the Rust side is attached on first need, and `channel` is installed by `native.threading.attach`. | Attaching in `Host.create` is impossible (no isolate yet) and is stage 2's change. |
 | `Host.modules` | `Config.modules` is replaced by `Config.extensions` (default `&index.all` as a slice); `Host.modules` is computed from it. Tests that injected modules (`src/tests/managed/api.zig:55`, `native_snapshot.zig:73`) pass a test extension whose `std` holds them. | The module order changes once (core, then extensions in order, instead of `std/modules.zig:7-17`). Nothing depends on the old order across builds. |

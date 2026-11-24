@@ -1,5 +1,5 @@
 // `origine:@std/isolate`: isolates on other threads, their grants, and channels. Pure JS over `api.isolate`
-// and `api.channel`.
+// and `api.isolate.channel`.
 
 import type { Api, IsolateExit, IsolateGrant, Message, Port as PortHandle, Snapshot } from '../api.d.ts';
 import type { Subscription } from 'origine:@std/loop';

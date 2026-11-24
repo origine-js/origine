@@ -15,7 +15,7 @@ const UDP = { send: MIB, window: 4 * MIB, chunk: 1500 };
 export async function roundTrip(api: Api, loop: Loop, server: SocketAddr): Promise<string> {
   await using endpoint = QuicEndpoint.create(loop);
   const via = endpoint.attach(UdpSocket.bind(loop, SocketAddr.new(IpAddr.unspecified('v4'), 0), UDP));
-  const config = api.quic.clientConfig({ roots: api.tls.bundledRoots(), alpn: [ALPN_ECHO] });
+  const config = api.net.quic.clientConfig({ roots: api.net.tls.bundledRoots(), alpn: [ALPN_ECHO] });
 
   const conn = await endpoint.connect(config, { to: server, servername: 'localhost', via, limits: LIMITS, timeout: 5000 });
   const stream = await conn.open(Direction.Bidi);

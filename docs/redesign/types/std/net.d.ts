@@ -1,8 +1,8 @@
 // `origine:@std/net`: addresses (plain values) and the TCP and UDP wrappers, in Rust's vocabulary.
-// Pure JS: the wrappers call `loop.api.tcp`, `loop.api.udp` and `loop.api.stream`.
+// Pure JS: the wrappers call `loop.api.net.tcp`, `loop.api.net.udp` and `loop.api.io.stream`.
 
 import type { Datagram, DatagramEvent, TcpListener as TcpListenerHandle, UdpOptions, UdpSocket as UdpSocketHandle } from '../api.d.ts';
-import type { Family } from 'origine:@std/abi';
+import type { IpFamily } from 'origine:@std/abi';
 import type { OrigineError } from 'origine:@std/errors';
 import type { Loop, Resource, Subscription } from 'origine:@std/loop';
 import type { Stream } from 'origine:@std/stream';
@@ -15,14 +15,29 @@ export declare class IpAddr {
   static fromOctets(octets: Uint8Array): IpAddr;
   /** `1.2.3.4` or `::1`. A name is not an address: `TypeError`. */
   static parse(text: string): IpAddr;
-  static loopback(family: Exclude<Family, 'any'>): IpAddr;
-  static unspecified(family: Exclude<Family, 'any'>): IpAddr;
-  readonly family: Exclude<Family, 'any'>;
+  static loopback(family: IpFamily): IpAddr;
+  static unspecified(family: IpFamily): IpAddr;
+  readonly family: IpFamily;
   readonly octets: Uint8Array;
   isLoopback(): boolean;
   isPrivate(): boolean;
   /** `::ffff:a.b.c.d` becomes `a.b.c.d`. Permission checks use it. */
   toCanonical(): IpAddr;
+  equals(other: unknown): boolean;
+  toString(): string;
+}
+
+/** An address prefix, `10.0.0.0/8`: what the vtable takes as an `IpNet`. Built by a constructor that validates; frozen. */
+export declare class IpNet {
+  private constructor();
+  /** `prefix` is the number of leading bits that count: 0 to 32 for v4, 0 to 128 for v6, and the bits after it must be 0. */
+  static new(ip: IpAddr, prefix: number): IpNet;
+  /** `10.0.0.0/8`, `fe80::/10`. */
+  static parse(text: string): IpNet;
+  readonly ip: IpAddr;
+  readonly octets: Uint8Array;
+  readonly prefix: number;
+  contains(ip: IpAddr): boolean;
   equals(other: unknown): boolean;
   toString(): string;
 }

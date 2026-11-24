@@ -1,7 +1,8 @@
-// `origine:@std/http`: the message-level client (`fetch`) and server. Pure JS over `api.http`: pooling, protocol
+// `origine:@std/http`: the message-level client (`fetch`) and server. Pure JS over `api.net.http`: pooling, protocol
 // selection (HTTP/2, HTTP/3, and HTTP/1.1 where that optional extension is built), redirects and framing are
 // native; this module only shapes them.
-// Frame-level HTTP/2 (`api.h2`) and stream-level HTTP/3 (`api.h3`) have no wrapper: they are used as tables.
+// Frame-level HTTP/2 (`api.net.h2`) and stream-level HTTP/3 (`api.net.h3`) are used as tables; `origine:@std/h2` and
+// `origine:@std/h3` only add the async iteration of a session.
 
 import type {
   Fields,
@@ -14,6 +15,7 @@ import type {
   HttpServerOptions,
 } from '../api.d.ts';
 import type { Body, HttpVersion } from 'origine:@std/abi';
+import type { Method, Status } from 'origine:@std/iana';
 import type { OrigineError } from 'origine:@std/errors';
 import type { Loop, Resource, Subscription } from 'origine:@std/loop';
 import type { Stream } from 'origine:@std/stream';
@@ -34,7 +36,7 @@ export declare class Headers implements Iterable<readonly [name: string, value: 
 
 export interface FetchInit {
   /** Default `Method.Get`. */
-  readonly method?: string;
+  readonly method?: Method;
   readonly headers?: Headers | Fields;
   /** Bytes, or `Body.Stream` to write the body through `response.exchange` (default `Body.None`). */
   readonly body?: ArrayBuffer | ArrayBufferView | Body;
@@ -45,6 +47,7 @@ export interface FetchInit {
 /** One request and its response. Holds a connection slot until it is disposed: `await using res = await client.fetch(url)`. */
 export declare class Response extends Resource<HttpExchange> {
   private constructor();
+  /** As received: any integer from 100 to 599 may arrive, so this is not narrowed to `Status`. */
   readonly status: number;
   readonly headers: Headers;
   readonly version: HttpVersion;
@@ -78,9 +81,9 @@ export declare class Exchange extends Resource<HttpExchange> {
   /** Reads the request body, writes the response body. */
   readonly body: Stream<'http'>;
   /** Queues the response head. */
-  respond(status: number, headers?: Headers | Fields): void;
+  respond(status: Status, headers?: Headers | Fields): void;
   /** `respond`, the whole body and the end of the stream in one call. */
-  send(status: number, headers: Headers | Fields, body: ArrayBuffer | ArrayBufferView): Promise<void>;
+  send(status: Status, headers: Headers | Fields, body: ArrayBuffer | ArrayBufferView): Promise<void>;
 }
 
 export interface ServerHandlers {

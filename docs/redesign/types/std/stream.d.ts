@@ -1,5 +1,5 @@
 // `origine:@std/stream`: one wrapper for every byte stream (TCP, TLS, QUIC streams, HTTP bodies, stdio).
-// Pure JS over `api.stream`. The write side and the lifecycle are on the stream; the read side is taken once,
+// Pure JS over `api.io.stream`. The write side and the lifecycle are on the stream; the read side is taken once,
 // as a `Reader` (pull) or a `Subscription` (event). Taking it twice is `ResourceBusy`; disposing it gives it back.
 
 import type { DataEvent, Lease, Stream as StreamHandle, StreamLimits } from '../api.d.ts';
@@ -34,7 +34,7 @@ export declare class Reader implements Disposable, AsyncIterable<Lease> {
 
 export declare class Stream<P extends string = string> extends Resource<StreamHandle<P>> {
   protected constructor();
-  /** Wraps a stream handle obtained from the vtable (`api.http.body(...)`, `api.stdio.stream(...)`). */
+  /** Wraps a stream handle obtained from the vtable (`api.net.http.body(...)`, `api.sys.stdio.stream(...)`). */
   static from<P extends string>(loop: Loop, handle: StreamHandle<P>): Stream<P>;
   /** Takes the read side for pulling. */
   reader(): Reader;

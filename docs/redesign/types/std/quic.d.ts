@@ -1,4 +1,4 @@
-// `origine:@std/quic`: QUIC endpoints, connections and streams. Pure JS over `api.quic` and `api.stream`.
+// `origine:@std/quic`: QUIC endpoints, connections and streams. Pure JS over `api.net.quic` and `api.io.stream`.
 
 import type {
   DataEvent,

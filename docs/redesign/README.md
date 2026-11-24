@@ -12,7 +12,7 @@ in this directory); no native or JS runtime code was written or changed.
 | [std.md](std.md) | `origine:@std/*`: rules, the module map, the wrapper patterns |
 | [extensions.md](extensions.md) | the modular runtime init: an extension per feature, one manifest, the lifecycle |
 | [runtime.md](runtime.md) | start-up, embedded modules, module map, loader, isolates, program lifetime |
-| [types/api.d.ts](types/api.d.ts) | the `api` vtable |
+| [types/api.d.ts](types/api.d.ts) | the `api` vtable: `Api` and the groups; one file per extension in [types/api/](types/api) |
 | [types/std/](types/std) | one declaration file per `origine:@std/*` module |
 | [examples/](examples) | eleven short programs, pull and event, high and low level |
 | [impl/](impl/README.md) | implementation notes: for every function the way it runs, the method, and what to watch |
@@ -39,8 +39,8 @@ Each rule is written so a reviewer can answer yes or no for a given name.
 6. **No magic values.** A failure is an enum with typed context and one formatter; no text is built at the
    failure site and nothing matches on text. A protocol number is the standard's number under the standard's
    name. Every other value has an exported alias (`Access.Read`), and limits are options the caller sets.
-7. **High level and low level are both native.** `api.http` (with `fetch`) does pooling, protocol selection and
-   redirects natively; `api.tcp`, `api.udp`, `api.tls`, `api.quic`, `api.h2`, `api.h3` expose the layers,
+7. **High level and low level are both native.** `api.net.http` (with `fetch`) does pooling, protocol selection and
+   redirects natively; `api.net.tcp`, `api.net.udp`, `api.net.tls`, `api.net.quic`, `api.net.h2`, `api.net.h3` expose the layers,
    flow control included.
 8. **Pull and event, where both make sense.** Everything that produces a sequence can be asked (`read`,
    `accept`, `next`) or can push to a handler table (`subscribe`), over the same handle.
@@ -86,7 +86,7 @@ address slot, required options with no hidden defaults at trust boundaries, sans
 | Decision | In place of | Rule |
 | --- | --- | --- |
 | `api.<ns>.<fn>(handle, …)`: tables of natives, built natively per realm; no glue; native classes for identity and release only | getters, glue, Rust-defined classes with methods | 1 |
-| One `api.stream` table for TCP, TLS, QUIC streams, HTTP bodies and stdio | six stream classes per transport | 1, 8 |
+| One `api.io.stream` table for TCP, TLS, QUIC streams, HTTP bodies and stdio | six stream classes per transport | 1, 8 |
 | The read side of a handle is free, pulled or subscribed; `subscribe` takes all handlers at once | unshaped / pull / event classes, `register` one by one | 4, 8 |
 | A `Lease` is ownership and receive credit: disposing it is the flow control | `unref` + `consume` + `release`, fixed read-ahead | 5, 7 |
 | Nothing is `ref`'d by default; `loop.run()` resolves when no ref is left; nothing closes itself | three keep-alive rules, self-closing streams | 4, 5 |
@@ -94,7 +94,7 @@ address slot, required options with no hidden defaults at trust boundaries, sans
 | `[Symbol.dispose]` / `[Symbol.asyncDispose]` are the only release, from the raw handle up to std | `close()`, `unref()`, `release()`, `end()` per class, `using` on some classes only | 5 |
 | One `OrigineError`: `kind` enum, typed `context`, `op`, one `format`; thrown by sync and async alike | two domains, errno cell, `IoError.check`, text context | 4, 6 |
 | `origine:@std/abi` (origine's enums) and `origine:@std/iana` (the standards' numbers), generated | string literals, hand-written codes | 6 |
-| `api.http`: native client and server with `fetch`, HTTP/2 and HTTP/3 (HTTP/1.1 as an optional extension); bodies are streams | JS glue over HTTP/2 only | 7 |
+| `api.net.http`: native client and server with `fetch`, HTTP/2 and HTTP/3 (HTTP/1.1 as an optional extension); bodies are streams | JS glue over HTTP/2 only | 7 |
 | The runtime is built from extensions: one descriptor per feature, one manifest that enables them | a feature named in about ten files, lazy special-case init | 4 |
 | A `Dir` handle is the authority for files; two tables of the same shape, `api.fs.sync` and `api.fs.on(loop)` | grants, descriptors, `plain` / `hardened`, `Dir.cwd()` | 1, 4 |
 | std wrappers take `api` (through a `Loop`), so a narrowed or virtual `api` is one more table | natives reached through `import.meta.native` and glue state | 2, 3 |
@@ -139,8 +139,8 @@ Settled with the project owner on 2026-11-11.
 
 | # | Decision | Status |
 | --- | --- | --- |
-| 1 | **HTTP/1.1 is an optional extension (`http1`), off in the default build.** `api.http` speaks HTTP/2 and HTTP/3; HTTP/1.1 is treated as a legacy protocol and is left out on purpose. A build that wants it adds one line to the manifest ([extensions.md](extensions.md)). There is no `api.h1` table. | amended |
-| 2 | **Native classes are fine.** Each handle kind is an instance of a native class exposed in its namespace (`api.stream.Stream`), for `instanceof` and release. Operations stay table functions. | added |
+| 1 | **HTTP/1.1 is an optional extension (`http1`), off in the default build.** `api.net.http` speaks HTTP/2 and HTTP/3; HTTP/1.1 is treated as a legacy protocol and is left out on purpose. A build that wants it adds one line to the manifest ([extensions.md](extensions.md)). There is no `api.h1` table. | amended |
+| 2 | **Native classes are fine.** Each handle kind is an instance of a native class exposed in its namespace (`api.io.stream.Stream`), for `instanceof` and release. Operations stay table functions. | added |
 | 3 | **The runtime init is a set of extensions**: one descriptor per feature, one manifest that enables them ([extensions.md](extensions.md)). | added |
 | 4 | **Release is the dispose symbols only**, in the natives and in std: no `close`, `release` or other name. | accepted |
 | 5 | One fs wrapper, Rust vocabulary in camelCase; `origine:@std/io` (Zig style) is deleted. | accepted |
@@ -153,7 +153,8 @@ Settled with the project owner on 2026-11-11.
 | 12 | `grant` is required for `spawn`; `init` resolves against an explicit `base`. | accepted |
 | 13 | A lease-returning read answers `undefined` at the end of a stream; a copying read answers 0. | accepted |
 | 14 | The detaching fs operations (`readInto`, `*Move`) are dropped. | accepted |
-| 15 | HTTP/3 at the low level is event-only and stream-level; `api.h2` stays frame-level in both modes. | accepted |
+| 16 | `api` is grouped: `api.sys`, `api.io` and `api.net` are groups of tables (`net.{tcp,udp,tls,quic,h2,h3,http,dns}`); `api.fs`, `api.isolate` and `api.graph` are tables that hold their sub-tables (`isolate.channel`, `isolate.snapshot`, `graph.context`). `types/api.d.ts` is split into `types/api/<extension>.d.ts`. | added |
+| 15 | HTTP/3 at the low level is stream-level, in both modes (`next` and `subscribe`, as `api.net.h2` and `api.net.quic`); `api.net.h2` stays frame-level in both modes. | amended |
 
 Taken on 2026-11-14 from the research report ([research/api-shape.md](research/api-shape.md)), and written
 into [impl/](impl/README.md):
@@ -185,9 +186,9 @@ Each stage leaves a working tree; the old surface is deleted in the stage that r
 | --- | --- | --- |
 | 0 | The extension system: a descriptor per extension (Zig, plus Rust for a Rust-backed one), the manifest (a set of optional extensions), generic host loops over hooks; today's features moved into extensions with their current surface and the JS glue kept; `origine_api` split into the support crate `origine_ext` and one crate per stage-0 extension (`io`, `fs`, `tls`, `http`, `dns`, `channel`) | `FEATURES` / `if_feature` and the per-feature build lines, the `quic` flag, the crate `origine_api` and its feature list, the hand-kept `NATIVES` list, `needs` on natives, the `switch` of `bindCapability`, `std/modules.zig`, `Config.modules` |
 | 1 | Generate `origine:@std/abi` and `origine:@std/iana`; one native `OrigineError` class per realm with `kind`, `op`, `context`, and `format` generated into Rust and JS; Rust enums map to kinds and typed context instead of `subject` text | `IoError` / `HostError` split, `origine:@std/errno`, the errno cell |
-| 2 | Split `origine_ext_io` into `loop`, `stream`, `net`; the owner tree; `api` built natively (unmigrated namespaces through `bindNamespace`); `api.loop`, `api.handle`, `api.timer`, `api.stream`, `api.tcp`, `api.udp`; `ref` / `run`, window and lease credit, `Prefixed` handover, `stream::KIND` (the TLS stream kind moves to `tls`); `origine:@std/loop`, `stream`, `net` | `Io` class and its tables, the nine net classes, `src/js/glue/{io,net}.js` |
-| 3 | `api.tls` (two-step handshake, server tickets), `api.fs` (`Dir` authority, confinement in the open path), `origine:@std/tls`, `origine:@std/fs`, `origine:@std/console` | TLS stream classes, grants and descriptors, `origine:@std/io`, `origine:@std/debug` |
-| 4 | Rebase the QUIC branch onto the tables (`api.quic`, event mode added), reshape `api.h2`, add `api.h3` | `protocols.h2` classes, `HeaderList` |
-| 5 | Native `api.http` (`origine_http`: pool, redirects, server, over the `h2` and `h3` extensions), `origine:@std/http`, `origine:@std/dns`; `http1` only if and when someone wants it | `src/js/glue/http.js`, `glue/http/client.js`, the JS `lookup` hook |
+| 2 | Split `origine_ext_io` into `loop`, `stream`, `net`; the owner tree; `api` built natively (unmigrated namespaces through `bindNamespace`); `api.io.loop`, `api.io.handle`, `api.io.timer`, `api.io.stream`, `api.net.tcp`, `api.net.udp`; `ref` / `run`, window and lease credit, `Prefixed` handover, `stream::KIND` (the TLS stream kind moves to `tls`); `origine:@std/loop`, `stream`, `net` | `Io` class and its tables, the nine net classes, `src/js/glue/{io,net}.js` |
+| 3 | `api.net.tls` (two-step handshake, server tickets), `api.fs` (`Dir` authority, confinement in the open path), `origine:@std/tls`, `origine:@std/fs`, `origine:@std/console` | TLS stream classes, grants and descriptors, `origine:@std/io`, `origine:@std/debug` |
+| 4 | Rebase the QUIC branch onto the tables (`api.net.quic`, event mode added), reshape `api.net.h2`, add `api.net.h3` | `protocols.h2` classes, `HeaderList` |
+| 5 | Native `api.net.http` (`origine_http`: pool, redirects, server, over the `h2` and `h3` extensions), `origine:@std/http`, `origine:@std/dns`; `http1` only if and when someone wants it | `src/js/glue/http.js`, `glue/http/client.js`, the JS `lookup` hook |
 | 6 | Nothing left to build (stage 2 made `api` native); std natives restricted to pure ones | `src/js/glue/`, `native.bind`, `origine:@internal/handles`, the API template in the init snapshot |
 | 7 | `origine:@std/graph` (stages), per-context module tables, isolate grants and exit information | the hook / maker / layer split, shared `ImportCache`, `InitFailed` as a string |

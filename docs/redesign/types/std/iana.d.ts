@@ -153,7 +153,7 @@ export type RecordType = Values<typeof RecordType>;
 export declare const Port: { readonly Dns: 53; readonly Http: 80; readonly Https: 443; readonly DnsOverTls: 853 };
 export type Port = Values<typeof Port>;
 
-/** HTTP status codes (the IANA registry; a subset is shown). Any integer from 100 to 599 is a valid status. */
+/** HTTP status codes (the IANA registry, generated in full; a subset is shown). */
 export declare const Status: {
   readonly Continue: 100;
   readonly Ok: 200;
@@ -168,6 +168,8 @@ export declare const Status: {
   readonly NotFound: 404;
   readonly InternalServerError: 500;
 };
+/** What a program sends. A status received from a peer is a plain `number`: any integer from 100 to 599 may arrive. */
+export type Status = Values<typeof Status>;
 
 /** HTTP methods (the IANA registry). */
 export declare const Method: {

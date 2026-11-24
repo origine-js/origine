@@ -1,5 +1,7 @@
 # Stage 0: the extension system. Critique, revised design, migration
 
+> **Layout note (2026-11).** This report was written against the flat `api.<namespace>` layout. `api` is now grouped (README decision 16): `host`, `stdio`, `time`, `random` are `api.sys.*`; `loop`, `handle`, `timer`, `stream` are `api.io.*`; `tcp`, `udp`, `tls`, `quic`, `h2`, `h3`, `http`, `dns` are `api.net.*`; `channel` and `snapshot` are `api.isolate.*`; `context` is `api.graph.context`. Paths and line numbers below are the old ones.
+
 Read-only research on `docs/redesign/extensions.md` and `impl/01-extensions.md` against the tree at
 `c2961cc` (branch `docs/api-redesign`, plus the uncommitted Bazel work). Nothing was built or run. Line
 numbers are of that tree.

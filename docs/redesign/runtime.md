@@ -102,7 +102,7 @@ const loader = Loader.create({
   evaluate), `subject` (the id) and `referrer`. `Verdict.reject(kind)` keeps its kind; a stage that throws
   anything else is `Unexpected` with the thrown value as `cause`, rebuilt in the importing realm.
 
-`api.context` and `api.graph` keep their roles (a context is a realm; the graph is the only thing that can load,
+`api.graph.context` and `api.graph` keep their roles (a context is a realm; the graph is the only thing that can load,
 evaluate or read a module) as functions over handles: `api.graph.evaluate(graph, reference, context)`. A
 context, a graph and a module reference are released like everything else, by `[Symbol.dispose]`.
 
@@ -125,7 +125,7 @@ composition as anywhere (`override`, `deny`).
 One rule, stated in [api.md](api.md) section 3 and implemented in the host's settle loop: the program runs
 while `main`'s promise is pending and something can still happen (an operation in flight, a ref'd handle, a
 running isolate, a platform task). Loops are driven by the host on the isolate thread; JS never blocks in one,
-and `api.loop.run` is a promise about refs, not a way to pump.
+and `api.io.loop.run` is a promise about refs, not a way to pump.
 
 For an embedder with its own event loop, `Host.pollable()` and `Host.poll()` stay as they are; `Stalled` is
 reported to it with the same counts.

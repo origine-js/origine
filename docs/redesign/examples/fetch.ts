@@ -15,7 +15,7 @@ const SECOND = 1000;
 export const main: Main = async api => {
   const console = Console.create(api);
   await using loop = Loop.create(api);
-  const roots = api.tls.bundledRoots();
+  const roots = api.net.tls.bundledRoots();
 
   await using resolver = Resolver.create(loop, {
     servers: [presets.cloudflare.tls],

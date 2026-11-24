@@ -73,15 +73,15 @@ isolate thread.
 | --- | --- |
 | Type errors | Argument decoding happens before the promise exists, so a `TypeError` is thrown synchronously. A `Failure` found synchronously (a disposed handle, a busy read side) **also throws synchronously** when the function is `sync`, and **rejects** when it is `async`: an async function never throws an `OrigineError`. |
 | `stat.ops` | The number of live `Pending`s whose loop is this one. `HostState.pending` is a slab; add the loop id to `Pending` and count on demand in `loop.stat`. |
-| Cancelling | Every async native that acts on a handle records `(pending id, AbortHandle)` in the handle core's `ops` list and removes it when it settles. `api.handle.cancel` aborts each task and settles each `Pending` with `Canceled` (`take_pending` + `finish`). Disposing a handle does the same first. |
+| Cancelling | Every async native that acts on a handle records `(pending id, AbortHandle)` in the handle core's `ops` list and removes it when it settles. `api.io.handle.cancel` aborts each task and settles each `Pending` with `Canceled` (`take_pending` + `finish`). Disposing a handle does the same first. **A pull that takes an item from a queue must not lose it to a cancel:** the task finishes before its completion runs, and a cancel in between takes the `Pending`, so the completion finds none and drops the result (`host.rs` `start` / `take_pending`). Such a task therefore only waits for readiness, and the pop happens inside the completion, after it found its `Pending` still present; `Canceled` then means nothing was taken. Applies to `h2.next`, `h3.next`, `stream.read`, `accept`, `recv` and every `next` / `read` that returns a queued item or a lease. |
 | Dropping a future | An aborted task drops its future, which cancels its loop op (`origine_io` does this). A buffer the kernel may still write to is kept alive by the op, as today. |
-| Never block | No native blocks the isolate thread except `api.fs.sync.*`, `api.fs.root`, `api.stdio.write`, `api.dns.system` and `api.snapshot.create`, whose rows say so. |
+| Never block | No native blocks the isolate thread except `api.fs.sync.*`, `api.fs.root`, `api.sys.stdio.write`, `api.net.dns.system` and `api.isolate.snapshot.create`, whose rows say so. |
 
 ## 5. Handles
 
 | Topic | Decided |
 | --- | --- |
-| Class | One `#[class]` per kind (`class.rs`, `gc.rs`), constructor throws, **no members** except the dispose symbol. The class object is installed in the kind's namespace under the name the type file gives (`api.tcp.Listener`). |
+| Class | One `#[class]` per kind (`class.rs`, `gc.rs`), constructor throws, **no members** except the dispose symbol. The class object is installed in the kind's namespace under the name the type file gives (`api.net.tcp.Listener`). |
 | Core | The Rust value in the cppgc object is `Rc<Core>` for that kind (`Rc<Conn>` for sockets, as `Front` holds today). All state is in the core; the JS object is only a key to it. |
 | Ownership | **One owner tree** (research §0.6). Every resource handle has exactly one owner, fixed at creation, from this table. The owner keeps the child's JS object alive while the child is open, and disposes it before itself. |
 | Owner table | `Loop` owns: `Timer`, `Stream` (tcp, pipe, `from`), `TcpListener`, **accepted TCP streams** (not the listener), `UdpSocket`, `Resolver`, `QuicEndpoint`, `HttpClient`, `HttpServer`, every live `Lease` read on it. `QuicEndpoint` owns its `QuicConn`s. `QuicConn` owns its `QuicStream`s and its `H3Session`. `HttpClient` / `HttpServer` own their `HttpExchange`s (and what they consumed). `HttpExchange` owns its body `Stream`. The host owns `Loop`s, root `Dir`s, `Port`s, `Graph`s, `Context`s, `Module`s. `Dir` owns the `Dir`s and `File`s opened under it. |
@@ -119,13 +119,13 @@ isolate thread.
 
 | Topic | Decided |
 | --- | --- |
-| The object | A `Uint8Array` over an `ArrayBuffer` whose backing store is one of two kinds, invisible to JS: **slab** (a window carved from a receive slab, `pinned::carve`, `pinned.rs:266`, for `Fill` kinds) or **owned** (an engine's `Vec<u8>` adopted with `v8::ArrayBuffer::new_backing_store_from_vec`, for `Push` kinds, conventions 11). Its prototype is the realm's `LeaseProto` (prototype `Uint8Array.prototype`, one own property keyed by `v8::Symbol::get_dispose`). Set it with `SetPrototype` on the **first** lease of the realm only, then make every later lease from that lease's map (`v8::Object::New` is not usable for typed arrays: create with `Uint8Array::new`, then `SetPrototype`; V8 caches the transition, so verify with a micro-benchmark of 1M read → dispose that the cost is under 5% of a read; if not, raise it with the owner). `api.stream.Lease` is a function template (throwing constructor) whose `prototype` is `LeaseProto`. All native: delete the JS `lease` factory that `http_link` / `net_link` receive today. |
+| The object | A `Uint8Array` over an `ArrayBuffer` whose backing store is one of two kinds, invisible to JS: **slab** (a window carved from a receive slab, `pinned::carve`, `pinned.rs:266`, for `Fill` kinds) or **owned** (an engine's `Vec<u8>` adopted with `v8::ArrayBuffer::new_backing_store_from_vec`, for `Push` kinds, conventions 11). Its prototype is the realm's `LeaseProto` (prototype `Uint8Array.prototype`, one own property keyed by `v8::Symbol::get_dispose`). Set it with `SetPrototype` on the **first** lease of the realm only, then make every later lease from that lease's map (`v8::Object::New` is not usable for typed arrays: create with `Uint8Array::new`, then `SetPrototype`; V8 caches the transition, so verify with a micro-benchmark of 1M read → dispose that the cost is under 5% of a read; if not, raise it with the owner). `api.io.stream.Lease` is a function template (throwing constructor) whose `prototype` is `LeaseProto`. All native: delete the JS `lease` factory that `http_link` / `net_link` receive today. |
 | Dispose | Look the lease up in the loop's table by its `ArrayBuffer`'s identity (the table holds the `Global<ArrayBuffer>`; compare with `StrictEquals`; keep a `HashMap` keyed by the backing store data pointer for O(1), falling back to a scan only for a zero-length store). If the entry is already `disposed`: return. Otherwise set `disposed`, return the **recorded length** as credit (below), detach the buffer if it is not already detached, drop the entry. |
 | JS detached it first | Allowed (decided, research L1). `lease.buffer.transfer()` or a transfer list detaches the buffer outside native control. The entry still holds the length, so dispose returns the credit as above. Memory is safe: a carved store keeps its slab alive (`pinned.rs:257-274`), and the pump never writes into a slab window it already carved, so the transferred bytes stay valid. A transferred chunk pins its slab until every buffer over it is gone: say so in the `Lease` doc comment. Never derive credit or idempotency from `buffer.detached`. |
 | Credit | Each reading core has `Rc<Credit { queued: Cell<usize>, leased: Cell<usize>, window: Cell<usize>, waker, on_return: Option<Box<dyn Fn(usize)>> }>`. Creating a lease adds its length to `leased`; disposing subtracts and wakes the pump, and calls `on_return(n)` (h2 body: `consume`; QUIC: `Connection::consume`; batched: call when at least half a window came back, or the stream's queue is empty). The loop's table: `leases: HashMap<*const u8, LeaseEntry { credit: Weak<Credit>, len: usize, disposed: bool, buffer: Global<ArrayBuffer> }>`; the `Global` is the root that keeps a live lease from being collected. |
 | Owner | A lease is owned by the **loop** of the stream it came from, never by the stream: it stays valid after its stream is disposed (its credit then goes nowhere). |
 | Loop disposed | Detach every lease in the table that is not detached, then clear it. |
-| No credit | Leases of `api.h2` DATA frames, datagrams and `api.quic.recvDatagram` are in the table with a dead `Weak`: memory only. |
+| No credit | Leases of `api.net.h2` DATA frames, datagrams and `api.net.quic.recvDatagram` are in the table with a dead `Weak`: memory only. |
 
 ## 9. Limits
 
@@ -143,7 +143,7 @@ they go:
 
 Defaults when a creating function takes no limits (TCP streams): `window = 1 MiB`, `chunk = 16 KiB`,
 `send = 1 MiB`, the values of today. They are named constants in the `stream` extension and are what
-`api.stream.limits` reports.
+`api.io.stream.limits` reports.
 
 ## 10. Tests
 
@@ -176,7 +176,7 @@ pub trait PushKind { /* the engine calls ReadAhead::push(Chunk::Owned(vec)) and 
 | `Chunk` | `enum Chunk { Slab { slab, offset, len }, Owned(Vec<u8>) }`. A lease of a `Slab` chunk is `pinned::carve`; of an `Owned` chunk, `new_backing_store_from_vec` (no copy). Splitting a chunk for a smaller `max` keeps the rest queued with its offset advanced (an `Owned` chunk is split by copying the smaller part only: take `min(max, len)` from the front with `Vec::drain` when `max < len / 2`, else `split_off`). |
 | Push credit | A push kind does not consult the window itself: `ReadAhead::push` always accepts (the engine's own flow control, MAX_STREAM_DATA or WINDOW_UPDATE, is what bounds it), and the engine extends the peer's credit only from `Credit::on_return`. |
 | Handover (`Prefixed`) | Consuming a `Fill` stream: `take()` 1 refuses per conventions 5; 2 tells the pump to stop arming new receives; 3 returns `Prefixed { queue: VecDeque<Chunk>, inflight: Option<RecvFuture>, kind: Rc<dyn FillKind> }`, which implements `FillKind` (and the transport traits the engines read through: `origine_transport`'s, verify the name in `sockstream.rs`). Its `fill` copies from `queue` first, then awaits `inflight` and serves its bytes, then calls `kind.fill` directly (pass-through, no cost once drained). Leases the program holds stay the program's. T: read 5 bytes of a 20-byte banner, `tls.client` on the stream, the TLS engine's first bytes are bytes 6-20 followed by the server's records. |
-| Re-entrancy | A `stream.from` JS stream whose `ops.read` calls `api.stream.read` on its own handle gets `ResourceBusy` (the read side is `Pull` while `fill` runs). |
+| Re-entrancy | A `stream.from` JS stream whose `ops.read` calls `api.io.stream.read` on its own handle gets `ResourceBusy` (the read side is `Pull` while `fill` runs). |
 
 ## 12. Delegating a task
 

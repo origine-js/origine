@@ -3,7 +3,7 @@
 //! (`native.channel.*`); these natives only receive their handles.
 const std = @import("std");
 const errno = @import("errno.zig");
-const env_api = @import("env.zig");
+const env_api = @import("../ext/host/env.zig");
 const host_api = @import("host.zig");
 const ScopeState = host_api.ScopeState;
 const ThreadIsolate = @import("thread_isolate.zig").ThreadIsolate;

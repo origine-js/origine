@@ -1,7 +1,7 @@
 //! `api.host.threading`: what the host offers for running work on several threads.
 const std = @import("std");
-const errno = @import("errno.zig");
-const ScopeState = @import("host.zig").ScopeState;
+const errno = @import("../../api/errno.zig");
+const ScopeState = @import("../../api/host.zig").ScopeState;
 
 comptime {
     errno.requireBinding(parallelism);

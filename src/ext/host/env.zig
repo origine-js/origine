@@ -1,8 +1,8 @@
 //! `api.host.env`: program arguments and environment variables (read-only).
 const std = @import("std");
-const Call = @import("binding.zig").Call;
-const errno = @import("errno.zig");
-const ScopeState = @import("host.zig").ScopeState;
+const Call = @import("../../api/binding.zig").Call;
+const errno = @import("../../api/errno.zig");
+const ScopeState = @import("../../api/host.zig").ScopeState;
 
 /// Name/value pair the host exposes as an environment variable. Borrowed.
 pub const Pair = struct { name: []const u8, value: []const u8 };

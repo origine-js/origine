@@ -6,8 +6,8 @@ const func = binding.func;
 const host_api = @import("../../api/host.zig");
 const ScopeState = host_api.ScopeState;
 const Host = host_api.Host;
-const env_api = @import("../../api/env.zig");
-const threading_api = @import("../../api/threading.zig");
+const env_api = @import("env.zig");
+const threading_api = @import("threading.zig");
 const snapshot_api = @import("../../api/snapshot.zig");
 
 pub const extension: ext.Extension = .{

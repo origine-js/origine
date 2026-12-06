@@ -37,7 +37,7 @@ Any other option is an error ("expected `side_effect = \"...\"`, `path = \"...\"
   runs the body under `catch_unwind`, sets the return value or throws the `NativeError`, and turns
   a panic into a thrown `Error("internal error in a native function")` (never an unwind into C++);
 * `pub(crate) const NATIVE_<NAME>: RawNative = RawNative { callback: <name>_raw, side_effect, path, needs }`
-  (uppercased fn name), listed in `NATIVES` (`origine_api/src/registry.rs`) so Zig installs it.
+  (uppercased fn name), listed in the `extension!` of its crate so Zig installs it.
 
 The doc comments of generated unsafe fns carry the `# Safety` section required by the workspace
 lints.
@@ -145,7 +145,7 @@ Members (every fn of the block is one):
 The JS name is `name = ".."` or the camelCase of the fn name. Parameters after `self` follow the `#[native]` rules
 (host state, scope, then JS arguments; no `ScopeKey`: a member is not bound to a scope). Generated: the member
 callbacks (`__origine_member_<fn>`), `impl Class` (`NAME`, `EXPECTED`, `MEMBERS`), `impl IntoJs` (a new instance),
-and `pub(crate) const CLASS_<TYPE_NAME>: RawNative` (the installer; list it in `NATIVES`). `&T` is `FromJs` for every
+and `pub(crate) const CLASS_<TYPE_NAME>: RawNative` (the installer; list it in its crate's `extension!`). `&T` is `FromJs` for every
 class by a blanket impl in `class.rs`.
 
 Rejected at compile time: no `path` / `side_effect`; a lower-case class name; a trait impl or generic block; a fn
@@ -220,5 +220,5 @@ fn add_all(a: u32, b: u32, opts: Option<AddOpts>) -> Result<Sum, NativeError> {
     Ok(Sum { total: (u64::from(a) + u64::from(b)) * u64::from(scale) })
 }
 // JS: native.demo.addAll(1, 2, { scale: 10 })  ->  frozen { total: 30 }
-// Registry: one line `module::NATIVE_ADD_ALL,` in origine_api/src/registry.rs
+// Registry: one line `NATIVE_ADD_ALL,` in the `extension!` of its crate
 ```

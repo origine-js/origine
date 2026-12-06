@@ -1,27 +1,31 @@
-# origine_api
+# origine_ext_io
 
-The V8-facing half of the Rust code: guest API natives written in Rust against the vendored `v8`
+The `io` extension and the shared network layer of the V8-facing Rust code (docs/redesign/impl/01-extensions.md): guest API natives written in Rust against the vendored `v8`
 crate (`lib/v8_zig/rusty_v8`), running on the isolate that Zig creates. Zig keeps the Host,
 scopes, module loading and the sync natives; this crate adds the `native.io.*`, `native.fsAsync.*` and
-`io` / `net` classes (async, backed by [`origine_io`](../../origine_io/docs/README.md)).
+`io` / `net` classes (async, backed by [`origine_io`](../../../origine_io/docs/README.md)).
 
-Details: [natives.md](natives.md) (the native table and each native). Related crates:
+Details: [natives.md](natives.md) (the native table and each native). The other extensions are their own
+crates under `rust/crates/ext/`: `runtime` (loops, timers, promises, `pinned`), `channel`, `fs`, and `tls`, `http`,
+`dns` (built only when their extension is); `rust/crates/origine_ext` is what they all stand on (`#[native]`'s
+runtime, `HostState`, the extension table, the conversions), and `rust/src/{extensions,api}.rs` list them and hold
+the C entry points. Related crates:
 
 | Crate | Role |
 |---|---|
-| [`origine_api_macros`](../../origine_api_macros/docs/README.md) | `#[native]`, `derive(FromJs)`, `derive(IntoJs)` |
-| [`origine_api_core`](../../origine_api_core/docs/README.md) | V8-free logic: errno tables, argument ranges, `NativeError`, handle tables, runtime ceiling |
+| [`origine_api_macros`](../../../origine_api_macros/docs/README.md) | `#[native]`, `derive(FromJs)`, `derive(IntoJs)` |
+| [`origine_api_core`](../../../origine_api_core/docs/README.md) | V8-free logic: errno tables, argument ranges, `NativeError`, handle tables, runtime ceiling |
 | `origine_api_fs` (`src/lib.rs`) | V8-free async fs `Grant`: handle tables + operations over `origine_io::fs::Dir` |
-| [`origine_io`](../../origine_io/docs/README.md) | loop futures, runtime, fs |
+| [`origine_io`](../../../origine_io/docs/README.md) | loop futures, runtime, fs |
 
-Contract with the Zig side: [`docs/async-host-contract.md`](../../../../docs/async-host-contract.md).
+Contract with the Zig side: [`docs/async-host-contract.md`](../../../../../docs/async-host-contract.md).
 Zig counterpart: `src/api/host.zig`, `src/api/binding.zig`.
 
 ## Why this crate cannot run under Miri
 
 It links V8 (the `v8` crate). Everything testable without V8 was pushed down into
 `origine_api_core` and `origine_api_fs` so Miri can check it (see
-[origine_api_core](../../origine_api_core/docs/README.md)). This crate has no unit tests of its
+[origine_api_core](../../../origine_api_core/docs/README.md)). This crate has no unit tests of its
 own; it is exercised by the Zig tests in `src/tests/managed/api.zig`.
 
 ## Registration: how Rust natives reach JS
@@ -29,12 +33,12 @@ own; it is exercised by the Zig tests in `src/tests/managed/api.zig`.
 1. `#[native(side_effect = "...", path = "namespace.name", needs = "...", ...)]` on a Rust fn generates an
    `unsafe extern "C" fn <name>_raw(info: *const v8::FunctionCallbackInfo)` plus a
    `NATIVE_<NAME>: RawNative` const (callback, side effect, path, needs)
-   ([macros](../../origine_api_macros/docs/README.md)). There is no per-native C symbol.
-2. `src/registry.rs` lists every `NATIVE_*` const in `NATIVES` (one line per native; a unit test
-   scans the sources and fails when a `#[native]` fn is missing) and exports the table as
+   ([macros](../../../origine_api_macros/docs/README.md)). There is no per-native C symbol.
+2. Each crate lists its `NATIVE_*` consts in its `extension!` (`rust/scripts/check-natives.py` fails when a
+   `#[native]` fn is missing), `rust/src/extensions.rs` lists the crates, and `rust/src/api.rs` exports the table as
    `origine_api_natives_count()` / `origine_api_natives_get(index, out)` (`include/origine_api.h`).
    The symbols end up in `liborigine_native.a` (root crate `rust/src/lib.rs` does
-   `pub use origine_api::*`). The partial-link step keeps every `origine_*` symbol global (the
+   `pub use origine_ext_channel::*`). The partial-link step keeps every `origine_*` symbol global (the
    prefix list is `kept_symbol_prefixes` in `build.zig`), so the `origine_api_*` entry points are
    visible to Zig and everything else is hidden.
 3. `Host.install` (`src/api/host.zig`, `installRustNatives`) iterates that table and installs each
@@ -185,7 +189,7 @@ Code: `src/pinned.rs` (module docs hold the soundness argument), pure decisions 
   on a panic (`with_host`'s default is an abort, because there is no value to return); each
   completion closure is also run under `catch_unwind`. Async task bodies are polled under
   `Guarded` and a panic becomes `Errno(Unexpected)`; the runtime additionally catches task panics
-  ([rt.md](../../origine_io/docs/rt.md)). The release profile keeps `panic = "unwind"`.
+  ([rt.md](../../../origine_io/docs/rt.md)). The release profile keeps `panic = "unwind"`.
 * **Single thread.** Everything touches V8 only on the isolate thread. The sole cross-thread
   entry is `origine_api_wake`.
 * **Re-entrancy.** A native cannot hold `&mut HostState` and a V8 scope at the same time (running
@@ -193,11 +197,11 @@ Code: `src/pinned.rs` (module docs hold the soundness argument), pure decisions 
   as parameters, and natives that need both fetch the state via `host_mut(scope)` between V8 calls.
 * **No errno cell.** None of these natives touches the shared per-scope errno cell: failures
   reject promises (async) or throw an `OrigineError` subclass instance (sync, e.g. `io.create`).
-* Lints: `unsafe` blocks need `// SAFETY:` ([workspace](../../../docs/README.md)).
+* Lints: `unsafe` blocks need `// SAFETY:` ([workspace](../../../../docs/README.md)).
 
 ## Building
 
-Plain `cargo build -p origine_api` does not work: the vendored `v8` crate's `build.rs` needs the
+Plain `cargo build -p origine_ext_io` does not work: the vendored `v8` crate's `build.rs` needs the
 `V8_ZIG_*` environment (`V8_ZIG_ARCHIVE`, `V8_ZIG_MIMALLOC`, `V8_ZIG_ICU`, `V8_ZIG_V8_ROOT`, `V8_ZIG_GN_OUT`,
 `V8_ZIG_BINDING`) pointing at the exact V8 archive Zig builds and links. `rust/scripts/cargo-env.py`
 sets them (plus `LIBCLANG_PATH` for bindgen on macOS when it is unset) and `cd`s to `rust/` so the

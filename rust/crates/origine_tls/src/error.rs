@@ -14,7 +14,7 @@ pub enum CertProblem {
     Other(String),
 }
 
-/// One meaning per variant (docs/api-guidelines.md): `origine_api` maps each to its own guest error.
+/// One meaning per variant (docs/api-guidelines.md): `origine_ext_tls` maps each to its own guest error.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum TlsError {

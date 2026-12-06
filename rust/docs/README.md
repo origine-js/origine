@@ -3,14 +3,14 @@
 All Rust code of origine is one cargo workspace (`rust/Cargo.toml`, resolver 3, edition 2024) that
 is built into **one static library**, `liborigine_native.a`, so the executable links a single Rust
 runtime. The root package `origine_native` (`rust/src/lib.rs`) only re-exports the member crates
-(`pub use origine_api::*;`, and `origine_oxc::*` under the `typescript` feature) so their
+(`origine_repl::*`, `origine_oxc::*` under the `typescript` feature, and the channel C symbols) so their
 `#[unsafe(no_mangle)] extern "C"` items reach the archive, and installs the global allocator.
 
 ## Crates
 
 | Crate | Docs | V8? | Miri? | Purpose |
 |---|---|---|---|---|
-| `origine_native` (root) | this page | via `origine_api` | no | staticlib; re-exports; installs `origine_alloc::MiMalloc` (`cfg(not(miri))`) |
+| `origine_native` (root) | this page | via `origine_ext` | no | staticlib; the extension list (`extensions.rs`) and the C entry points of `origine_api.h` (`api.rs`); re-exports; installs `origine_alloc::MiMalloc` (`cfg(not(miri))`) |
 | `origine_alloc` | [docs](../crates/origine_alloc/docs/README.md) | no | no (not used under Miri) | mimalloc `GlobalAlloc` |
 | `origine_io` | [docs](../crates/origine_io/docs/README.md) | no | yes (mock of the C ABI) | op futures, `rt` runtime, `fs` over the Zig loop |
 | `origine_api_core` | [docs](../crates/origine_api_core/docs/README.md) | no | yes | errno tables, arg rules, `NativeError`, handle tables, ceiling |
@@ -19,17 +19,20 @@ runtime. The root package `origine_native` (`rust/src/lib.rs`) only re-exports t
 | `origine_transport` | [docs](../crates/origine_transport/docs/README.md) | no | yes | the `Transport` byte-stream trait (+ in-memory pipe for tests) |
 | `origine_tls` | [docs](../crates/origine_tls/docs/README.md) | no | no (aws-lc FFI) | TLS over any byte `Transport` (rustls + aws-lc-rs); `api.tls` and DoT build on it |
 | `origine_h2` | [docs](../crates/origine_h2/docs/README.md) | no | no (nghttp2 FFI) | HTTP/2: sans-io session over nghttp2, plus the async driver (`Connection`, `Exchange`) |
-| `origine_api` | [docs](../crates/ext/io/docs/README.md) | yes (`v8` fork) | no | V8 natives, Host state, C entry points |
+| `origine_ext` | `crates/origine_ext/src/lib.rs` (crate docs) | yes (`v8` fork) | no | support crate: `#[native]` runtime, `HostState` and its slots, extension table, JS conversions, `include/origine_api.h` |
+| `origine_ext_runtime`, `_channel`, `_fs` | `crates/ext/*/src/lib.rs` | yes | no | extensions: loops, timers and promises (and `pinned`); message channels; sandboxed files |
+| `origine_ext_io` | [docs](../crates/ext/io/docs/README.md) | yes | no | extension `io`: loops, sockets and streams; the shared network layer |
+| `origine_ext_tls`, `_http`, `_dns` | `crates/ext/*/src/lib.rs` | yes | no | extensions built only with their `-D` flag |
 | `origine_oxc` | [docs](../crates/origine_oxc/docs/README.md) | no | yes | TypeScript/JSX transform C ABI |
 
 ## Dependency graph
 
 ```
-origine_native ──► origine_api ──► origine_api_macros ──► origine_api_core
-      │               │  ├──────► origine_api_fs ───────► origine_api_core, origine_io
-      │               │  ├──────► origine_api_core
-      │               │  ├──────► origine_io            (calls the oio_* C ABI, from Zig)
-      │               │  └──────► v8 (lib/v8_zig/rusty_v8, built against the Zig V8 archive)
+origine_native ──► origine_ext_{runtime,channel,fs,io}, origine_ext_{tls,http,dns} [features] ──► origine_ext ──► origine_api_macros ──► origine_api_core
+      │                    ├──► origine_ext_runtime ──► origine_io  (calls the oio_* C ABI, from Zig)
+      │                    ├──► origine_ext_fs ───────► origine_api_fs ──► origine_api_core, origine_io
+      │                    ├──► origine_ext_io ───────► origine_transport, origine_tls [feature tls]
+      │                    └──► v8 (lib/v8_zig/rusty_v8, built against the Zig V8 archive), through origine_ext
       ├──► origine_alloc          (extern mi_* from the Zig-linked mimalloc)
       └──► origine_oxc  [feature `typescript`, default]  ──► oxc_* =0.155.0
 ```

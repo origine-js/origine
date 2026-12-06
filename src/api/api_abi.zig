@@ -1,4 +1,4 @@
-//! The C ABI of the Rust `origine_api` crate as Zig sees it (std only, so `src/gen_contracts.zig`
+//! The C ABI of the Rust `origine_api_*` entry points (`rust/src/api.rs`) as Zig sees it (std only, so `src/gen_contracts.zig`
 //! can import it).
 //!
 //! CONTRACT (docs/contracts.md, surfaces B and C): `rust/crates/origine_ext/include/origine_api.h`

@@ -51,7 +51,7 @@ Per crate:
 [fs](rust/crates/origine_io/docs/fs.md), [testing](rust/crates/origine_io/docs/testing.md)),
 [origine_api_core](rust/crates/origine_api_core/docs/README.md),
 [origine_api_macros](rust/crates/origine_api_macros/docs/README.md),
-[origine_api](rust/crates/ext/io/docs/README.md)
+[origine_ext_io](rust/crates/ext/io/docs/README.md)
 ([natives](rust/crates/ext/io/docs/natives.md)),
 [origine_oxc](rust/crates/origine_oxc/docs/README.md).
 `origine_api_fs` is documented in its crate docs (`src/lib.rs`).

@@ -3,7 +3,7 @@
 Reference for the Rust natives registered into the Zig `native` table (see
 [README.md](README.md) for how registration works). Code: `src/io.rs`, `src/fs.rs`, `src/net.rs`, `src/conn.rs`, `src/stream.rs`, `src/udp.rs`, `src/sub.rs`; fs semantics in
 `rust/crates/origine_api_fs/src/lib.rs`. Planned/changing behaviour is specified in
-[`docs/async-host-contract.md`](../../../../docs/async-host-contract.md); this page describes the
+[`docs/async-host-contract.md`](../../../../../docs/async-host-contract.md); this page describes the
 code as it is.
 
 ## Conventions
@@ -51,7 +51,7 @@ number reaches the guest.
 | `IoUdp` | installer | `bind(addr)` (sync, `UdpSocketUnshaped`) |
 
 Guest-facing timer and deadline helpers are documented in
-[`src/js/docs/timers.md`](../../../../src/js/docs/timers.md).
+[`src/js/docs/timers.md`](../../../../../src/js/docs/timers.md).
 
 ## `native.fsAsync`
 
@@ -106,7 +106,7 @@ Buffer semantics (pin/detach, lifetime invariant): [README](README.md#buffers-pi
 
 Source: [`net.rs`](../src/net.rs) (the socket engine, the ceiling, `SocketAddr`), [`conn.rs`](../src/conn.rs) (the
 state of one descriptor and its write lanes), [`stream.rs`](../src/stream.rs) (TCP), [`udp.rs`](../src/udp.rs),
-[`sub.rs`](../src/sub.rs) (events). Guest surface: [`src/js/docs/net.md`](../../../../src/js/docs/net.md).
+[`sub.rs`](../src/sub.rs) (events). Guest surface: [`src/js/docs/net.md`](../../../../../src/js/docs/net.md).
 
 There is no socket table. Every network object is a Rust-defined class instance owning a `Front` over an
 `Rc<Conn>`; a transfer (`pulling()`, `toEvented()`, a TLS handshake) takes the conn out of the old object, which
@@ -148,7 +148,7 @@ datagram with a non-blocking `recvfrom(2)`; a send that would block retries afte
 ## Adding a native
 
 1. Write the fn in `src/` with `#[native(side_effect = "...", path = "ns.name"[, needs = "runtime" | "async_fs"][, promise])]`
-   ([macro reference](../../origine_api_macros/docs/README.md)). Async natives return an
+   ([macro reference](../../../origine_api_macros/docs/README.md)). Async natives return an
    [`Op`](../src/native.rs) (`Op::new(runtime, future)`, `Op::reading(...)`, `.with_hook(..)`) or
    `Result<Op, E>`; the future's output must be `Result<T, E>` with `T: IntoJs`, `E: Into<NativeError>`.
 2. Add `<module>::NATIVE_<FN_NAME>,` to `NATIVES` in `src/registry.rs` (Zig installs the registry; the
@@ -168,7 +168,7 @@ the enum's `fmt::Display` (plus `std::error::Error::source` when it wraps anothe
 
 Values a guest holds for a long time and that are not tied to a handle's lifetime (TLS roots, identities, client
 authentication, session caches, configurations; DNS resolvers) are **instances of classes defined in Rust**. A
-`#[class(path = "ns.Name", side_effect = "..", needs = "..")]` impl block ([macro reference](../../origine_api_macros/docs/README.md#class))
+`#[class(path = "ns.Name", side_effect = "..", needs = "..")]` impl block ([macro reference](../../../origine_api_macros/docs/README.md#class))
 gives the type its own `FunctionTemplate` per isolate ([`class.rs`](../src/class.rs), made on first use, never in a
 snapshot): the class name, a constructor that throws (`new Name()` is a `TypeError`), `#[static_method]`s on the
 constructor, `&self` methods and `#[getter]`s on the prototype (non-enumerable). An instance is made from the
@@ -197,11 +197,11 @@ collected. The brand check is the unwrap: a member called on anything else throw
   handlers) lives in the Host (`HostState::hubs`), never in the cppgc value. HTTP/2 sessions still live in a Host
   table.
 
-See [`docs/cppgc-research.md`](../../../../docs/cppgc-research.md) for the heap and why there is no JS wrapper class.
+See [`docs/cppgc-research.md`](../../../../../docs/cppgc-research.md) for the heap and why there is no JS wrapper class.
 
 ## `tls.*` (TLS, `needs = "runtime"`, feature `tls`)
 
-Source: [`tls.rs`](../src/tls.rs); semantics and the guest surface: [`src/js/docs/tls.md`](../../../../src/js/docs/tls.md). Parsed values are the classes `RootPki`, `Identity`, `ClientAuth`, `TlsSessions`, `TlsClient` and `TlsServer` (see above; installed as `native.tls.<Class>`). `TlsClient.connect(stream, { servername, io? })` / `TlsServer.accept(stream, { io? })` are native members: given a native stream (`sockstream::StreamArg::Native`: a TCP or TLS stream, unshaped or idle shaped, recognised by its cppgc `TypeId`) they take its socket out (the object is consumed) and run the handshake on its runtime over `Under::Socket` (`Socket::recv` / `send`, so it works over a TLS socket too), without entering JS; given any other object they adopt it as a `JsStream` (`Under::Js`: its JS methods are called from completions on the isolate thread) on the `io` the options name (required then). The result is a `TlsStreamUnshaped` over `Socket::over_tls`; `.pulling()` / `.evented()` give `PullTlsStream` / `EventTlsStream`, whose members are the TCP classes' (`stream.rs` holds the shared bodies) plus `info()`. TLS failures map to one errno each (`CertificateRejected` / `TlsAlert` / `NoApplicationProtocol` / `ProtocolError` / `UnexpectedEof` / `InvalidData` / `InvalidInput` / `BrokenPipe`), the detail in the error's `subject`.
+Source: [`tls.rs`](../../tls/src/lib.rs); semantics and the guest surface: [`src/js/docs/tls.md`](../../../../../src/js/docs/tls.md). Parsed values are the classes `RootPki`, `Identity`, `ClientAuth`, `TlsSessions`, `TlsClient` and `TlsServer` (see above; installed as `native.tls.<Class>`). `TlsClient.connect(stream, { servername, io? })` / `TlsServer.accept(stream, { io? })` are native members: given a native stream (`sockstream::StreamArg::Native`: a TCP or TLS stream, unshaped or idle shaped, recognised by its cppgc `TypeId`) they take its socket out (the object is consumed) and run the handshake on its runtime over `Under::Socket` (`Socket::recv` / `send`, so it works over a TLS socket too), without entering JS; given any other object they adopt it as a `JsStream` (`Under::Js`: its JS methods are called from completions on the isolate thread) on the `io` the options name (required then). The result is a `TlsStreamUnshaped` over `Socket::over_tls`; `.pulling()` / `.evented()` give `PullTlsStream` / `EventTlsStream`, whose members are the TCP classes' (`stream.rs` holds the shared bodies) plus `info()`. TLS failures map to one errno each (`CertificateRejected` / `TlsAlert` / `NoApplicationProtocol` / `ProtocolError` / `UnexpectedEof` / `InvalidData` / `InvalidInput` / `BrokenPipe`), the detail in the error's `subject`.
 
 | Native | Args | Returns |
 |---|---|---|
@@ -227,7 +227,7 @@ Frame level ([`h2.rs`](../src/h2.rs), [`fields.rs`](../src/fields.rs)): `http.h2
 
 Message level (stage 5 removes it):
 
-Source: [`http.rs`](../src/http.rs); guest surface: [`src/js/docs/http.md`](../../../../src/js/docs/http.md). A session is `origine_h2::Connection` plus the task that runs its `Driver` on the socket's runtime, over a plain stream socket or a TLS stream, either of which `http.session` takes out of a native stream object (`StreamArg` and `Under` in [`sockstream.rs`](../src/sockstream.rs), shared with `tls.*`). Streams are `Exchange`s in the session's table by stream id; a header list crosses as a `HeaderList` instance (pseudo header fields refused). The driver's pending read counts as work, so a session keeps the program alive until `destroy`. Errors: stream/session over `BrokenPipe`, bad field `InvalidInput`, protocol breaks `ProtocolError` (detail in `subject`), a dead transport its own errno with the message as `subject`.
+Source: [`http.rs`](../../http/src/lib.rs); guest surface: [`src/js/docs/http.md`](../../../../../src/js/docs/http.md). A session is `origine_h2::Connection` plus the task that runs its `Driver` on the socket's runtime, over a plain stream socket or a TLS stream, either of which `http.session` takes out of a native stream object (`StreamArg` and `Under` in [`sockstream.rs`](../src/sockstream.rs), shared with `tls.*`). Streams are `Exchange`s in the session's table by stream id; a header list crosses as a `HeaderList` instance (pseudo header fields refused). The driver's pending read counts as work, so a session keeps the program alive until `destroy`. Errors: stream/session over `BrokenPipe`, bad field `InvalidInput`, protocol breaks `ProtocolError` (detail in `subject`), a dead transport its own errno with the message as `subject`.
 
 | Native | Args | Returns |
 |---|---|---|
@@ -248,7 +248,7 @@ Source: [`http.rs`](../src/http.rs); guest surface: [`src/js/docs/http.md`](../.
 
 ## `dns.*` (address lookups, `needs = "runtime"`, feature `dns`)
 
-Source: [`dns.rs`](../src/dns.rs); semantics and the guest surface: [`src/js/docs/dns.md`](../../../../src/js/docs/dns.md). A resolver is an `origine_dns::Resolver` whose `Exchange` opens one socket per query on the resolver's runtime: a connected UDP socket (datagrams not carrying our id are skipped), or a stream (RFC 1035 length-prefixed, over TLS for DoT with the `origine_tls` client built from the roots at creation), or DoH: one `origine_h2` client connection over TLS (ALPN `h2`, features `tls` and `http`; `Unsupported` without them or when the server does not negotiate `h2`) and one POST per query, its driver polled by the query itself (never spawned, so an idle resolver keeps nothing alive), all inside the per-attempt timeout. Server addresses are checked against the network ceiling's `connect` rules, at creation and again per query.
+Source: [`dns.rs`](../../dns/src/lib.rs); semantics and the guest surface: [`src/js/docs/dns.md`](../../../../../src/js/docs/dns.md). A resolver is an `origine_dns::Resolver` whose `Exchange` opens one socket per query on the resolver's runtime: a connected UDP socket (datagrams not carrying our id are skipped), or a stream (RFC 1035 length-prefixed, over TLS for DoT with the `origine_tls` client built from the roots at creation), or DoH: one `origine_h2` client connection over TLS (ALPN `h2`, features `tls` and `http`; `Unsupported` without them or when the server does not negotiate `h2`) and one POST per query, its driver polled by the query itself (never spawned, so an idle resolver keeps nothing alive), all inside the per-attempt timeout. Server addresses are checked against the network ceiling's `connect` rules, at creation and again per query.
 
 | Native | Args | Returns |
 |---|---|---|

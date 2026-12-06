@@ -1,6 +1,6 @@
 # origine_dns
 
-Address lookups over the hickory-proto wire codec, with resolver logic of our own: no hickory-resolver, no tokio, no threads. `Resolver::lookup(name, family)` turns a name into addresses: IP literals, `localhost`, the hosts file, then the servers in order with retries and the search list. One query to one server is an [`Exchange`], which the caller provides; `origine_api` implements it over UDP, TCP, TLS and HTTPS (HTTP/2, RFC 8484) on the io loop. Design: [docs/http-design.md](../../../../docs/http-design.md).
+Address lookups over the hickory-proto wire codec, with resolver logic of our own: no hickory-resolver, no tokio, no threads. `Resolver::lookup(name, family)` turns a name into addresses: IP literals, `localhost`, the hosts file, then the servers in order with retries and the search list. One query to one server is an [`Exchange`], which the caller provides; `origine_ext_dns` implements it over UDP, TCP, TLS and HTTPS (HTTP/2, RFC 8484) on the io loop. Design: [docs/http-design.md](../../../../docs/http-design.md).
 
 ```
 src/lib.rs       exports

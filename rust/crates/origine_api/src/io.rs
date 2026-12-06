@@ -21,7 +21,8 @@ use origine_io::Loop;
 
 use crate::conn::{Conn, Kind};
 use crate::host::Pending;
-use crate::native::{Op, ScopeKey, host_mut, host_ref};
+use crate::native::{ScopeKey, host_mut, host_ref};
+use crate::runtime::Op;
 use crate::net::{SockAddr, Socket, Use, allowed, bind_datagram, connect_stream};
 use crate::stream::{TcpListenerUnshaped, TcpStreamUnshaped};
 use crate::sub::{Events, Idle};
@@ -196,7 +197,8 @@ impl Io {
 
     /// Resolves once every flowing object of this runtime has closed (immediately when there is none); keeps the
     /// program alive while pending. `BadHandle` once the runtime is closing.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn run(&self, host: &mut HostState) -> Result<Op<'static, impl Future<Output = Result<(), NativeError>> + use<>>, NativeError> {
         self.0.lp(host)?;
         Ok(Op::new(self.0.runtime, Rc::clone(&self.0.idle).run()))
@@ -220,7 +222,7 @@ impl Io {
             Ok(canceled) => {
                 host.closings.insert(runtime, promise_global);
                 for pending in canceled {
-                    native::finish::<()>(scope, pending, Err(NativeError::Errno(errno::CANCELED)));
+                    crate::runtime::finish::<()>(scope, pending, Err(NativeError::Errno(errno::CANCELED)));
                 }
                 closing_hook(scope, runtime);
             }
@@ -328,7 +330,7 @@ impl Timer {
         let pending = host.cancel_timer(self.io.owner, self.io.runtime, self.token)?;
         let canceled = pending.is_some();
         if let Some(pending) = pending {
-            native::finish::<()>(scope, pending, Err(NativeError::Errno(errno::CANCELED)));
+            crate::runtime::finish::<()>(scope, pending, Err(NativeError::Errno(errno::CANCELED)));
         }
         Ok(canceled)
     }
@@ -350,7 +352,8 @@ impl IoTcp {
 
     /// Connects to `addr` (one address, no resolving; `connect` rules). Nothing blocks: the loop finishes the
     /// handshake.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn connect(
         &self,
         host: &mut HostState,

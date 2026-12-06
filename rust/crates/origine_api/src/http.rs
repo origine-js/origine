@@ -18,10 +18,12 @@ use origine_h2::{Body, ConnError, Connection, Exchange, FieldList, H2Error, Head
 use origine_io::rt::AbortHandle;
 
 use crate::HostState;
+use crate::runtime;
 use crate::decode::ArrayBufferArg;
 use crate::fields::HeaderList;
 use crate::native;
-use crate::native::{Op, ScopeKey};
+use crate::native::ScopeKey;
+use crate::runtime::Op;
 use crate::sockstream::{StreamArg, Under};
 
 struct Conn {
@@ -163,7 +165,8 @@ fn http_session<'s>(
 }
 
 /// `native.http.ready(session)`: Promise resolved once the peer's SETTINGS arrived (open streams after this).
-#[native(side_effect = "any", path = "http.ready", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "http.ready")]
 fn http_ready(
     host: &mut HostState,
     key: ScopeKey,
@@ -174,7 +177,8 @@ fn http_ready(
 }
 
 /// `native.http.ping(session)`: Promise of the round trip in milliseconds.
-#[native(side_effect = "any", path = "http.ping", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "http.ping")]
 fn http_ping(
     host: &mut HostState,
     key: ScopeKey,
@@ -241,7 +245,8 @@ fn http_open(
 
 /// `native.http.accept(session)`: Promise of the next request stream id (server side), `undefined` once the
 /// session is over.
-#[native(side_effect = "any", path = "http.accept", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "http.accept")]
 fn http_accept(
     host: &mut HostState,
     key: ScopeKey,
@@ -315,7 +320,8 @@ fn event_of(event: StreamEvent) -> Result<Ev, NativeError> {
 
 /// `native.http.next(session, stream)`: Promise of the stream's next event, `undefined` after its last one. The
 /// connection dying with the stream open rejects with the transport's or protocol's error.
-#[native(side_effect = "any", path = "http.next", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "http.next")]
 fn http_next(
     host: &mut HostState,
     key: ScopeKey,
@@ -357,7 +363,8 @@ fn http_respond(
 
 /// `native.http.send(session, stream, data)`: Promise resolved once `data` (copied now) is queued; it waits while
 /// the stream already has more than the window queued and unsent.
-#[native(side_effect = "any", path = "http.send", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "http.send")]
 fn http_send(
     host: &mut HostState,
     key: ScopeKey,

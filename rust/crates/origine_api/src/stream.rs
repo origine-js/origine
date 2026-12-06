@@ -16,7 +16,8 @@ use origine_api_core::{ArgError, NativeError, errno};
 use crate::conn::{Busy, Conn, Front, Kind};
 use crate::decode::ArrayBufferArg;
 use crate::fs::{AllocRead, ReadInto};
-use crate::native::{Op, host_mut, host_ref};
+use crate::native::{host_mut, host_ref};
+use crate::runtime::Op;
 use crate::net::SockAddr;
 use crate::{FromJs, HostState, class, native, pinned, sub};
 
@@ -352,7 +353,8 @@ pub(crate) struct PullTcpStream(Front);
 #[class(path = "net.PullTcpStream", side_effect = "any")]
 impl PullTcpStream {
     /// One read: a `Uint8Array` of 1 to `length` bytes (allocated), empty at end of stream.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn read(
         &self,
         scope: &mut v8::PinScope<'_, '_>,
@@ -363,7 +365,8 @@ impl PullTcpStream {
 
     /// One read straight into `buffer` (detached while it runs): `{ bytes, buffer }`, `buffer` a new ArrayBuffer over
     /// the same memory. `Unsupported` for a buffer that cannot be detached.
-    #[method(promise, name = "readInto")]
+    #[runtime::promise]
+    #[method(name = "readInto")]
     fn read_into<'s>(
         &self,
         host: &mut HostState,
@@ -373,7 +376,8 @@ impl PullTcpStream {
     }
 
     /// One read into `buffer` by copy (it is not detached): the byte count, 0 at end of stream.
-    #[method(promise, name = "readCopy")]
+    #[runtime::promise]
+    #[method(name = "readCopy")]
     fn read_copy<'s>(
         &self,
         host: &mut HostState,
@@ -388,7 +392,8 @@ impl PullTcpStream {
         to_evented(scope, &self.0)
     }
 
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn end(
         &self,
         host: &mut HostState,
@@ -463,7 +468,8 @@ impl EventTcpStream {
         to_pulling(scope, &self.0)
     }
 
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn end(
         &self,
         host: &mut HostState,
@@ -542,7 +548,8 @@ impl SendQueue {
     }
 
     /// Sends all of `data` (copied now) in turn; resolves once it reached the kernel.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn send(
         &self,
         host: &mut HostState,
@@ -556,7 +563,8 @@ impl SendQueue {
     }
 
     /// Resolves once no send waits and the queue is empty.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn drained(&self, host: &mut HostState) -> Result<Op<'static, impl Future<Output = Result<(), NativeError>> + use<>>, NativeError> {
         self.0.io.lp(host)?;
         if self.0.is_closed() {
@@ -672,7 +680,8 @@ pub(crate) struct PullTcpListener(Front);
 #[class(path = "net.PullTcpListener", side_effect = "any")]
 impl PullTcpListener {
     /// The next connection, unshaped. Rejects `Canceled` when the listener closes first.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn accept(
         &self,
         host: &mut HostState,
@@ -705,7 +714,7 @@ impl PullTcpListener {
         };
         self.0.close();
         match (conn, socket) {
-            (Some(conn), Some(socket)) if open => crate::native::promise(scope, |_| {
+            (Some(conn), Some(socket)) if open => crate::runtime::promise(scope, |_| {
                 Ok(Op::new(conn.io.runtime, async move {
                     let released = Rc::clone(&socket.released);
                     released.wait_alone(socket).await;

@@ -12,8 +12,10 @@ use origine_api_core::{NativeError, errno};
 use origine_api_fs::{DirListing, Grant, Stat};
 
 use crate::decode::{DirRef, FileRef, Limit};
+use crate::runtime;
 use crate::native;
-use crate::native::{Op, ScopeKey, host_mut};
+use crate::native::{ScopeKey, host_mut};
+use crate::runtime::Op;
 use crate::pinned::{self, GuestBuf};
 use crate::{ArrayBufferArg, HostState, IntoJs};
 use origine_api_core::pin;
@@ -42,7 +44,8 @@ pub struct GrantOpened {
 /// `native.fsAsync.request(ioId, root, access)`: opens `root` (relative to the embedder's fs root)
 /// as a grant bound to runtime `ioId`. Rejects `BadHandle` (runtime unknown/closed/foreign),
 /// `PermissionDenied` (no async fs configured), `InvalidInput`, or the OS error of opening the root.
-#[native(side_effect = "any", path = "fsAsync.request", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.request")]
 fn fs_async_request<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     key: ScopeKey,
@@ -70,7 +73,8 @@ fn fs_async_request<'s>(
     Ok(Op::new(runtime, future).with_hook(hook))
 }
 
-#[native(side_effect = "any", path = "fsAsync.openFile", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.openFile")]
 fn fs_async_open_file(
     host: &mut HostState,
     key: ScopeKey,
@@ -83,7 +87,8 @@ fn fs_async_open_file(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.openDir", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.openDir")]
 fn fs_async_open_dir(
     host: &mut HostState,
     key: ScopeKey,
@@ -96,7 +101,8 @@ fn fs_async_open_dir(
 }
 
 /// `stat(fs, id, path)`: `std::fs::metadata`, follows a final symlink (see `symlinkStat`).
-#[native(side_effect = "any", path = "fsAsync.stat", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.stat")]
 fn fs_async_stat(
     host: &mut HostState,
     key: ScopeKey,
@@ -108,7 +114,8 @@ fn fs_async_stat(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.symlinkStat", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.symlinkStat")]
 fn fs_async_symlink_stat(
     host: &mut HostState,
     key: ScopeKey,
@@ -120,7 +127,8 @@ fn fs_async_symlink_stat(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.createDir", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.createDir")]
 fn fs_async_create_dir(
     host: &mut HostState,
     key: ScopeKey,
@@ -132,7 +140,8 @@ fn fs_async_create_dir(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.deleteFile", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.deleteFile")]
 fn fs_async_delete_file(
     host: &mut HostState,
     key: ScopeKey,
@@ -144,7 +153,8 @@ fn fs_async_delete_file(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.readDir", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.readDir")]
 fn fs_async_read_dir(
     host: &mut HostState,
     key: ScopeKey,
@@ -154,7 +164,8 @@ fn fs_async_read_dir(
     Ok(Op::new(runtime, g.read_dir(dir.id)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.readAll", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.readAll")]
 fn fs_async_read_all(
     host: &mut HostState,
     key: ScopeKey,
@@ -167,7 +178,8 @@ fn fs_async_read_all(
 
 /// Writes copy the guest's bytes at call time and never touch its buffer; the `*Move` natives
 /// below transfer (detach) it instead and fail `Unsupported` when they cannot.
-#[native(side_effect = "any", path = "fsAsync.writeAll", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.writeAll")]
 fn fs_async_write_all(
     host: &mut HostState,
     key: ScopeKey,
@@ -178,7 +190,8 @@ fn fs_async_write_all(
     Ok(Op::new(runtime, g.write_all_with(file.id, Box::new(|| pinned::copy_for_write(&data)))?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.writeMoveAll", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.writeMoveAll")]
 fn fs_async_write_move_all(
     host: &mut HostState,
     key: ScopeKey,
@@ -189,7 +202,8 @@ fn fs_async_write_move_all(
     Ok(Op::new(runtime, g.write_all_with(file.id, Box::new(|| pinned::pin_for_move(&data)))?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.close", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.close")]
 fn fs_async_close(
     host: &mut HostState,
     key: ScopeKey,
@@ -199,7 +213,8 @@ fn fs_async_close(
     Ok(Op::new(runtime, g.close(file.id)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.closeDir", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.closeDir")]
 fn fs_async_close_dir(
     host: &mut HostState,
     key: ScopeKey,
@@ -209,7 +224,8 @@ fn fs_async_close_dir(
     Ok(Op::new(runtime, g.close_dir(dir.id)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.createDirPath", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.createDirPath")]
 fn fs_async_create_dir_path(
     host: &mut HostState,
     key: ScopeKey,
@@ -221,7 +237,8 @@ fn fs_async_create_dir_path(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.deleteDir", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.deleteDir")]
 fn fs_async_delete_dir(
     host: &mut HostState,
     key: ScopeKey,
@@ -233,7 +250,8 @@ fn fs_async_delete_dir(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.deleteTree", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.deleteTree")]
 fn fs_async_delete_tree(
     host: &mut HostState,
     key: ScopeKey,
@@ -245,7 +263,8 @@ fn fs_async_delete_tree(
     Ok(Op::new(runtime, named(path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.rename", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.rename")]
 fn fs_async_rename(
     host: &mut HostState,
     key: ScopeKey,
@@ -262,7 +281,8 @@ fn fs_async_rename(
     Ok(Op::new(runtime, named(old_path, call)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.fileStat", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileStat")]
 fn fs_async_file_stat(
     host: &mut HostState,
     key: ScopeKey,
@@ -272,7 +292,8 @@ fn fs_async_file_stat(
     Ok(Op::new(runtime, g.file_stat(file.id)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.fileWrite", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileWrite")]
 fn fs_async_file_write(
     host: &mut HostState,
     key: ScopeKey,
@@ -283,7 +304,8 @@ fn fs_async_file_write(
     Ok(Op::new(runtime, g.file_write_with(file.id, Box::new(|| pinned::copy_for_write(&data)))?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.fileWriteMove", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileWriteMove")]
 fn fs_async_file_write_move(
     host: &mut HostState,
     key: ScopeKey,
@@ -294,7 +316,8 @@ fn fs_async_file_write_move(
     Ok(Op::new(runtime, g.file_write_with(file.id, Box::new(|| pinned::pin_for_move(&data)))?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.filePwriteAll", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.filePwriteAll")]
 fn fs_async_file_pwrite_all(
     host: &mut HostState,
     key: ScopeKey,
@@ -306,7 +329,8 @@ fn fs_async_file_pwrite_all(
     Ok(Op::new(runtime, g.file_pwrite_all_with(file.id, offset, Box::new(|| pinned::copy_for_write(&data)))?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.filePwriteMoveAll", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.filePwriteMoveAll")]
 fn fs_async_file_pwrite_move_all(
     host: &mut HostState,
     key: ScopeKey,
@@ -318,7 +342,8 @@ fn fs_async_file_pwrite_move_all(
     Ok(Op::new(runtime, g.file_pwrite_all_with(file.id, offset, Box::new(|| pinned::pin_for_move(&data)))?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.fileSetLength", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileSetLength")]
 fn fs_async_file_set_length(
     host: &mut HostState,
     key: ScopeKey,
@@ -329,7 +354,8 @@ fn fs_async_file_set_length(
     Ok(Op::new(runtime, g.file_set_length(file.id, length)?))
 }
 
-#[native(side_effect = "any", path = "fsAsync.fileSync", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileSync")]
 fn fs_async_file_sync(
     host: &mut HostState,
     key: ScopeKey,
@@ -340,7 +366,8 @@ fn fs_async_file_sync(
 }
 
 /// Reads into the guest buffer at completion (it must still be attached); resolves the count.
-#[native(side_effect = "any", path = "fsAsync.fileRead", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileRead")]
 fn fs_async_file_read<'s>(
     host: &mut HostState,
     key: ScopeKey,
@@ -352,7 +379,8 @@ fn fs_async_file_read<'s>(
 }
 
 /// Reads into the guest buffer at completion (it must still be attached); resolves the count.
-#[native(side_effect = "any", path = "fsAsync.filePread", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.filePread")]
 fn fs_async_file_pread<'s>(
     host: &mut HostState,
     key: ScopeKey,
@@ -494,7 +522,8 @@ fn read_into<'s>(
 /// `fileReadInto(fs, id, buffer)`: one read at the file position straight into the guest buffer
 /// (pinned and detached; `Unsupported`, untouched, when it cannot be detached). Resolves
 /// `{ bytes, buffer: ArrayBuffer }`, see [`ReadInto`]; `buffer` is a new one over the same store.
-#[native(side_effect = "any", path = "fsAsync.fileReadInto", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileReadInto")]
 fn fs_async_file_read_into<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     key: ScopeKey,
@@ -505,7 +534,8 @@ fn fs_async_file_read_into<'s>(
 }
 
 /// `filePreadInto(fs, id, buffer, offset)`: [`fs_async_file_read_into`] at `offset`.
-#[native(side_effect = "any", path = "fsAsync.filePreadInto", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.filePreadInto")]
 fn fs_async_file_pread_into<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     key: ScopeKey,
@@ -537,7 +567,8 @@ fn read_alloc(
 /// `fileReadAlloc(fs, id, len)`: allocates a V8 `ArrayBuffer` of `len` bytes (at most 256 MiB,
 /// else `FileTooLarge`), reads once at the file position into it and resolves a `Uint8Array`
 /// over the first `bytes` bytes of that buffer (empty at end of file).
-#[native(side_effect = "any", path = "fsAsync.fileReadAlloc", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.fileReadAlloc")]
 fn fs_async_file_read_alloc(
     scope: &mut v8::PinScope<'_, '_>,
     key: ScopeKey,
@@ -548,7 +579,8 @@ fn fs_async_file_read_alloc(
 }
 
 /// `filePreadAlloc(fs, id, len, offset)`: [`fs_async_file_read_alloc`] at `offset`.
-#[native(side_effect = "any", path = "fsAsync.filePreadAlloc", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "fsAsync.filePreadAlloc")]
 fn fs_async_file_pread_alloc(
     scope: &mut v8::PinScope<'_, '_>,
     key: ScopeKey,

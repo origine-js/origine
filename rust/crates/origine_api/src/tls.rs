@@ -24,7 +24,7 @@ use crate::conn::{Conn, Front, Kind};
 use crate::decode::ArrayBufferArg;
 use crate::fs::{AllocRead, ReadInto};
 use crate::io::Io;
-use crate::native::Op;
+use crate::runtime::Op;
 use crate::net::{SockAddr, Socket};
 use crate::sockstream::{StreamArg, Under};
 use crate::stream::{self, ShapeOptions, Side};
@@ -233,7 +233,8 @@ impl TlsClient {
     /// Handshakes over `stream` and resolves a `TlsStreamUnshaped` whose bytes are plaintext; `servername` is what the
     /// certificate must be valid for (and the SNI sent). A native stream nothing is using is consumed (a refused call
     /// leaves it usable); any other object is a duck-typed stream and needs `io`.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn connect<'s>(
         &self,
         scope: &mut v8::PinScope<'s, '_>,
@@ -260,7 +261,8 @@ pub(crate) struct TlsServer(Releasable<origine_tls::TlsServer>);
 #[class(path = "tls.TlsServer", side_effect = "any")]
 impl TlsServer {
     /// Handshakes over `stream` as the server; see `TlsClient.connect`.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn accept<'s>(
         &self,
         scope: &mut v8::PinScope<'s, '_>,
@@ -414,7 +416,8 @@ pub(crate) struct PullTlsStream(pub(crate) Front);
 #[class(path = "tls.PullTlsStream", side_effect = "any")]
 impl PullTlsStream {
     /// One read: a `Uint8Array` of 1 to `length` bytes (allocated), empty after the peer's `close_notify`.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn read(
         &self,
         scope: &mut v8::PinScope<'_, '_>,
@@ -424,7 +427,8 @@ impl PullTlsStream {
     }
 
     /// One read straight into `buffer` (detached while it runs): `{ bytes, buffer }`.
-    #[method(promise, name = "readInto")]
+    #[runtime::promise]
+    #[method(name = "readInto")]
     fn read_into<'s>(
         &self,
         host: &mut HostState,
@@ -434,7 +438,8 @@ impl PullTlsStream {
     }
 
     /// One read into `buffer` by copy: the byte count, 0 at end of stream.
-    #[method(promise, name = "readCopy")]
+    #[runtime::promise]
+    #[method(name = "readCopy")]
     fn read_copy<'s>(
         &self,
         host: &mut HostState,
@@ -454,7 +459,8 @@ impl PullTlsStream {
     }
 
     /// `'write'` sends `close_notify`, then ends what is underneath (a half close).
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn end(
         &self,
         host: &mut HostState,
@@ -521,7 +527,8 @@ impl EventTlsStream {
         info(scope, &self.0)
     }
 
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn end(
         &self,
         host: &mut HostState,

@@ -6,8 +6,9 @@ use quote::{format_ident, quote};
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{FnArg, ImplItem, ImplItemFn, ItemImpl, Meta, Result, ReturnType, Token, Type};
+use syn::{FnArg, ImplItem, ImplItemFn, ItemImpl, Meta, Result, Token, Type};
 
+use crate::promise;
 use crate::native::{call_body, js_length, parameters, path_of, side_effect_of, string_of};
 
 /// `#[class(...)]` arguments.
@@ -56,7 +57,6 @@ struct MemberOptions {
     kind: Kind,
     name: Option<String>,
     side_effect: Option<&'static str>,
-    promise: bool,
 }
 
 const MEMBER_ATTRS: [&str; 4] = ["static_method", "method", "getter", "setter"];
@@ -73,7 +73,7 @@ fn member_options(func: &mut ImplItemFn) -> Result<Option<MemberOptions>> {
             return Err(syn::Error::new(attr.span(), "a member takes one of #[static_method], #[method], #[getter] or #[setter]"));
         }
         let kind = [Kind::Static, Kind::Method, Kind::Getter, Kind::Setter][kind];
-        let mut options = MemberOptions { kind, name: None, side_effect: None, promise: false };
+        let mut options = MemberOptions { kind, name: None, side_effect: None };
         if let Meta::List(_) = &attr.meta {
             let metas = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
             for meta in &metas {
@@ -83,12 +83,8 @@ fn member_options(func: &mut ImplItemFn) -> Result<Option<MemberOptions>> {
                         options.name = Some(text.value());
                     }
                     Meta::NameValue(nv) if nv.path.is_ident("side_effect") => options.side_effect = Some(side_effect_of(nv)?),
-                    Meta::Path(path) if path.is_ident("promise") && !matches!(kind, Kind::Getter | Kind::Setter) => options.promise = true,
                     other => {
-                        return Err(syn::Error::new(
-                            other.span(),
-                            "expected `name = \"...\"`, `side_effect = \"...\"` or (not on a getter) `promise`",
-                        ));
+                        return Err(syn::Error::new(other.span(), "expected `name = \"...\"` or `side_effect = \"...\"`"));
                     }
                 }
             }
@@ -97,6 +93,16 @@ fn member_options(func: &mut ImplItemFn) -> Result<Option<MemberOptions>> {
     }
     func.attrs = kept;
     Ok(found)
+}
+
+/// Removes a `#[runtime::promise]` attribute from `attrs`; true when there was one.
+fn take_promise_attr(attrs: &mut Vec<syn::Attribute>) -> bool {
+    let before = attrs.len();
+    attrs.retain(|attr| {
+        let segments: Vec<_> = attr.path().segments.iter().map(|segment| segment.ident.to_string()).collect();
+        !(segments.last().is_some_and(|last| last == "promise") && segments.len() <= 2)
+    });
+    attrs.len() != before
 }
 
 /// `RootPki` -> `ROOT_PKI` (the registry constant `CLASS_ROOT_PKI`).
@@ -137,10 +143,33 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
         return Err(syn::Error::new(Span::call_site(), "a class name starts with a capital letter: path = \"namespace.ClassName\""));
     }
 
+    // `#[runtime::promise]` members become the renamed inner fn and the emitted one before anything else reads them.
+    let mut items = Vec::with_capacity(block.items.len());
+    let mut promises = std::collections::HashSet::new();
+    for item in std::mem::take(&mut block.items) {
+        match item {
+            ImplItem::Fn(mut func) => {
+                if take_promise_attr(&mut func.attrs) {
+                    let (inner, wrapper) = promise::expand_member(&func)?;
+                    promises.insert(func.sig.ident.to_string());
+                    items.push(ImplItem::Fn(inner));
+                    items.push(ImplItem::Fn(wrapper));
+                } else {
+                    items.push(ImplItem::Fn(func));
+                }
+            }
+            other => items.push(other),
+        }
+    }
+    block.items = items;
+
     let mut raws = Vec::new();
     let mut members = Vec::new();
     for item in &mut block.items {
         let ImplItem::Fn(func) = item else { continue };
+        if func.sig.ident.to_string().ends_with(promise::SUFFIX) {
+            continue;
+        }
         let found = member_options(func)?;
         let sig = &func.sig;
         let receiver = sig.inputs.iter().find_map(|input| match input {
@@ -149,7 +178,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
         });
         let member = match (found, receiver) {
             (Some(member), _) => member,
-            (None, Some(_)) => MemberOptions { kind: Kind::Method, name: None, side_effect: None, promise: false },
+            (None, Some(_)) => MemberOptions { kind: Kind::Method, name: None, side_effect: None },
             (None, None) => {
                 return Err(syn::Error::new(
                     sig.ident.span(),
@@ -181,11 +210,8 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
         if sig.constness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || sig.variadic.is_some() {
             return Err(syn::Error::new(sig.span(), "a #[class] member must be a plain fn"));
         }
-        if sig.asyncness.is_some() && !member.promise {
-            return Err(syn::Error::new(sig.span(), "an async member needs the `promise` option: #[method(promise)]"));
-        }
-        if member.promise && matches!(sig.output, ReturnType::Default) {
-            return Err(syn::Error::new(sig.span(), "a `promise` member returns a future (`impl Future<Output = ..>`) or an `Op`"));
+        if sig.asyncness.is_some() {
+            return Err(syn::Error::new(sig.span(), "an async member needs `#[runtime::promise]` above its `#[method]`"));
         }
         let what = format!("member `{}`", sig.ident);
         let params = parameters(&sig.inputs, &what, false)?;
@@ -202,7 +228,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
         let receiver = (member.kind != Kind::Static).then(|| {
             quote! { let __this: &Self = ::origine_api::class::receiver::<Self>(scope, args, #js_name)?; }
         });
-        let body = call_body(quote!(Self::#rust_name), &params, member.promise, receiver);
+        let body = call_body(quote!(Self::#rust_name), &params, promises.contains(&rust_name.to_string()), receiver);
         raws.push(quote! {
             #[doc(hidden)]
             #[doc = "The V8 callback of the member of the same name."]
@@ -349,13 +375,16 @@ mod tests {
             quote!(path = "dns.Resolver", side_effect = "any"),
             quote! {
                 impl ResolverHandle {
-                    #[method(promise, side_effect = "receiver")]
-                    fn lookup_all(&self, name: String) -> impl Future<Output = Result<u32, NativeError>> { async { Ok(1) } }
+                    #[runtime::promise]
+                    #[method(side_effect = "receiver")]
+                    fn lookup_all(&self, host: &mut HostState, name: String) -> Result<Op<'static, F>, NativeError> { todo!() }
                 }
             },
         );
         assert!(out.contains("name : \"lookupAll\""), "{out}");
-        assert!(out.contains("native :: promise"), "{out}");
+        assert!(out.contains("runtime :: promise"), "{out}");
+        assert!(out.contains("self . lookup_all__future (__host , __arg2)"), "{out}");
+        assert!(!out.contains("lookup_all__future\" ,"), "{out}");
         assert!(out.contains("SideEffect :: Receiver"), "{out}");
         assert!(out.contains("CLASS_RESOLVER_HANDLE"), "{out}");
         assert!(out.contains("\"Resolver\""), "{out}");

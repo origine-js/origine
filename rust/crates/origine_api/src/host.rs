@@ -23,7 +23,8 @@ use origine_io::rt::Runtime;
 use origine_io::{Loop, Mode, Options};
 
 use crate::conn::Conn;
-use crate::native::{Hook, ScopeKey, Wrap, finish};
+use crate::native::ScopeKey;
+use crate::runtime::{Hook, Wrap, finish};
 use crate::sub::{Events, Hub, Idle};
 use crate::sys::{self, WakeRx};
 
@@ -56,7 +57,7 @@ impl Pending {
         Pending { resolver, context, runtime, hook, wrap: None }
     }
 
-    /// Adds the result mapping of an [`crate::native::Op`].
+    /// Adds the result mapping of an [`crate::runtime::Op`].
     pub(crate) fn with_wrap(mut self, wrap: Option<Wrap>) -> Pending {
         self.wrap = wrap;
         self

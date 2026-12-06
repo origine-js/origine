@@ -7,14 +7,14 @@
 //! #[native(side_effect = "any", path = "io.create")]
 //! fn io_create(host: &mut HostState, opts: Option<IoCreateOpts>) -> Result<IoHandle, NativeError> { .. }
 //!
-//! #[native(side_effect = "none", path = "fsAsync.stat", promise)]
+//! #[runtime::promise]
+//! #[native(side_effect = "none", path = "fsAsync.stat")]
 //! fn file_stat(file: FileRef) -> impl Future<Output = io::Result<Stat>> + use<> { .. }
 //! ```
 //!
 //! Attribute arguments: `side_effect = "none" | "receiver" | "any"` (required, like
 //! `binding.func` on the Zig side), `path = "namespace.name"` (required: where the guest finds the native, `native.<namespace>.<name>`;
-//! it also lists the native in the registry Zig iterates, see docs/contracts.md surface B), `promise` (the fn returns a
-//! future; the native returns a `Promise`).
+//! it also lists the native in the registry Zig iterates, see docs/contracts.md surface B),.
 
 //!
 //! `#[class(path = "namespace.ClassName", side_effect = "..")]` on an inherent impl block makes the
@@ -36,6 +36,7 @@ mod class;
 mod derive;
 mod extension;
 mod native;
+mod promise;
 
 use proc_macro::TokenStream;
 
@@ -43,6 +44,16 @@ use proc_macro::TokenStream;
 #[proc_macro_attribute]
 pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
     native::expand(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// Turns a fn that returns an `Op` into a native that returns its promise; placed above `#[native]`, or on a
+/// `#[class]` member. See `origine_api::runtime`.
+#[proc_macro_attribute]
+pub fn promise(attr: TokenStream, item: TokenStream) -> TokenStream {
+    if !attr.is_empty() {
+        return syn::Error::new(proc_macro2::Span::call_site(), "#[runtime::promise] takes no arguments").into_compile_error().into();
+    }
+    promise::expand_fn(item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }
 
 /// Turns an inherent impl block into a JS class; see the crate docs.

@@ -165,7 +165,7 @@ fn settle(
 }
 
 fn settle_unit(scope: &mut v8::PinScope<'_, '_, ()>, pending: Pending, result: Result<(), NativeError>) {
-    native::finish(scope, pending, result);
+    crate::runtime::finish(scope, pending, result);
 }
 
 /// Retries the parked operations of this isolate; returns how many settled. Called by every poll.

@@ -5,16 +5,21 @@ use quote::{format_ident, quote};
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{Expr, ExprLit, FnArg, ItemFn, Lit, Meta, Result, ReturnType, Token, Type};
+use syn::{Expr, ExprLit, FnArg, ItemFn, Lit, Meta, Result, Token, Type};
 
 /// Parsed attribute arguments.
 struct Options {
     /// `SideEffect` variant name.
     side_effect: &'static str,
-    promise: bool,
     /// The guest-visible name, `namespace.name` (`fsAsync.openFile`).
     path: String,
+    /// `rejects_decode`, added by `#[runtime::promise]`: the callback returns a promise, so an argument that does
+    /// not decode (or a failed receiver check) rejects it instead of throwing.
+    rejects_decode: bool,
 }
+
+/// The marker `#[runtime::promise]` adds to the `#[native(..)]` below it (and `#[class]` sets for a promise member).
+pub(crate) const REJECTS_DECODE: &str = "rejects_decode";
 
 /// The string literal of `name = "..."`; `hint` is the error when it is not one.
 pub(crate) fn string_of<'a>(nv: &'a syn::MetaNameValue, hint: &str) -> Result<&'a syn::LitStr> {
@@ -48,16 +53,16 @@ pub(crate) fn path_of(nv: &syn::MetaNameValue, example: &str) -> Result<String> 
 
 fn parse_options(attr: TokenStream) -> Result<Options> {
     let metas = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(attr)?;
-    let (mut side_effect, mut promise, mut path) = (None, false, None);
+    let (mut side_effect, mut path, mut rejects_decode) = (None, None, false);
     for meta in &metas {
         match meta {
             Meta::NameValue(nv) if nv.path.is_ident("side_effect") => side_effect = Some(side_effect_of(nv)?),
-            Meta::Path(path) if path.is_ident("promise") => promise = true,
             Meta::NameValue(nv) if nv.path.is_ident("path") => path = Some(path_of(nv, "fsAsync.openFile")?),
+            Meta::Path(flag) if flag.is_ident(REJECTS_DECODE) => rejects_decode = true,
             other => {
                 return Err(syn::Error::new(
                     other.span(),
-                    "expected `side_effect = \"...\"`, `path = \"...\"` or `promise`",
+                    "expected `side_effect = \"...\"` or `path = \"...\"`",
                 ));
             }
         }
@@ -74,7 +79,7 @@ fn parse_options(attr: TokenStream) -> Result<Options> {
             "#[native] needs a path: #[native(path = \"namespace.name\", ..)], the name the guest sees in `native`",
         )
     })?;
-    Ok(Options { side_effect, promise, path })
+    Ok(Options { side_effect, path, rejects_decode })
 }
 
 /// How a parameter is supplied.
@@ -184,9 +189,9 @@ pub(crate) fn js_length(params: &[Param]) -> usize {
 }
 
 /// The body of a V8 callback (inside `native::run_sync(info, |scope, args| ..)`): decodes the arguments, calls
-/// `call` and encodes its result (or starts its op for a `promise`). `receiver`, when given, is a statement
+/// `call` and encodes its result . `receiver`, when given, is a statement
 /// that binds `__this` before anything else is decoded; it is passed first.
-pub(crate) fn call_body(call: TokenStream, params: &[Param], promise: bool, receiver: Option<TokenStream>) -> TokenStream {
+pub(crate) fn call_body(call: TokenStream, params: &[Param], rejects_decode: bool, receiver: Option<TokenStream>) -> TokenStream {
     let mut decode = Vec::new();
     let mut call_args = Vec::new();
     let mut host_fetch = None;
@@ -225,12 +230,13 @@ pub(crate) fn call_body(call: TokenStream, params: &[Param], promise: bool, rece
         #(#decode)*
         let _ = __index;
     };
-    if promise {
+    if rejects_decode {
         quote! {
-            ::origine_api::native::promise(scope, |scope| {
+            ::origine_api::runtime::rejecting(scope, |scope| {
                 #prologue
                 #host_fetch
-                ::origine_api::native::IntoOp::into_op(#call(#(#call_args),*))
+                let __out = #call(#(#call_args),*);
+                ::origine_api::IntoJs::into_js(__out, scope)
             })
         }
     } else {
@@ -254,23 +260,23 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
     if sig.constness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || sig.variadic.is_some() {
         return Err(syn::Error::new(sig.span(), "a #[native] fn must be a plain fn"));
     }
-    if sig.asyncness.is_some() && !options.promise {
-        return Err(syn::Error::new(sig.span(), "an async #[native] fn needs the `promise` option"));
-    }
-    if options.promise && matches!(sig.output, ReturnType::Default) {
-        return Err(syn::Error::new(sig.span(), "a `promise` native returns a future (`impl Future<Output = ..>`)"));
+    if sig.asyncness.is_some() {
+        return Err(syn::Error::new(sig.span(), "an async #[native] fn needs `#[runtime::promise]` above `#[native]`"));
     }
     if let Some(receiver) = sig.inputs.iter().find(|input| matches!(input, FnArg::Receiver(_))) {
         return Err(syn::Error::new(receiver.span(), "a #[native] fn cannot take `self`: methods belong in a #[class] impl block"));
     }
 
+    if let Some(misplaced) = func.attrs.iter().find(|attr| attr.path().segments.last().is_some_and(|segment| segment.ident == "promise")) {
+        return Err(syn::Error::new(misplaced.span(), "`#[runtime::promise]` goes above `#[native]`, not below it"));
+    }
     let params = parameters(&sig.inputs, "a #[native] fn", true)?;
     let name = &sig.ident;
     let vis = &func.vis;
     let raw = format_ident!("{}_raw", name);
     let table = format_ident!("NATIVE_{}", name.to_string().to_uppercase());
     let side_effect = format_ident!("{}", options.side_effect);
-    let body = call_body(quote!(#name), &params, options.promise, None);
+    let body = call_body(quote!(#name), &params, options.rejects_decode, None);
 
     let safety_doc = "Only V8 may call this, as a function callback; `info` must be the pointer V8 passed.";
     let path = &options.path;
@@ -350,34 +356,20 @@ mod tests {
     }
 
     #[test]
-    fn promise_native_goes_through_native_promise() {
-        let out = text(
-            quote!(side_effect = "none", path = "t.f", promise),
-            quote! { fn f(x: u32) -> impl Future<Output = io::Result<u32>> { async move { Ok(x) } } },
-        );
-        assert!(out.contains("native :: promise"), "{out}");
-        assert!(out.contains("IntoOp :: into_op (f (__arg0))"), "{out}");
-        assert!(
-            text(quote!(promise, path = "t.g", side_effect = "any"), quote! { async fn g() -> u32 { 1 } }).contains("native :: promise")
-        );
-    }
-
-    #[test]
     fn attribute_errors_are_reported() {
         let f = quote! { fn f() {} };
         assert!(error(quote!(path = "t.f"), f.clone()).contains("explicit side_effect"));
         assert!(error(quote!(side_effect = "none"), f.clone()).contains("needs a path"));
         assert!(error(quote!(side_effect = "none", path = "nodot"), f.clone()).contains("namespace.name"));
         assert!(error(quote!(side_effect = "sometimes", path = "t.f"), f.clone()).contains("must be"));
-        assert!(error(quote!(side_effect = "none", path = "t.f", bogus), f.clone()).contains("expected"));
-        assert!(error(quote!(side_effect = "none", path = "t.f", promise), f).contains("returns a future"));
+        assert!(error(quote!(side_effect = "none", path = "t.f", bogus), f).contains("expected"));
     }
 
     #[test]
     fn signature_errors_are_reported() {
         let attr = || quote!(side_effect = "none", path = "t.f");
         assert!(error(attr(), quote! { fn f<T>() {} }).contains("generic"));
-        assert!(error(attr(), quote! { async fn f() {} }).contains("promise"));
+        assert!(error(attr(), quote! { async fn f() {} }).contains("runtime::promise"));
         assert!(error(attr(), quote! { fn f(x: u32, host: &mut HostState) {} }).contains("must come before"));
         assert!(error(attr(), quote! { fn f(a: &mut HostState, b: &mut HostState) {} }).contains("at most one"));
         assert!(error(attr(), quote! { fn f<T>(x: T) {} }).contains("generic"));

@@ -24,7 +24,9 @@ use origine_io::rt::Handle;
 use origine_transport::Transport;
 
 use crate::io::Io;
-use crate::native::{Op, ScopeKey};
+use crate::runtime;
+use crate::native::ScopeKey;
+use crate::runtime::Op;
 use crate::net::{SEND_FLAGS, Socket, new_datagram, new_stream, sockaddr_bytes};
 use crate::sockstream::SocketTransport;
 use crate::{HostState, class, native};
@@ -434,7 +436,8 @@ fn dns_resolver(
 
 /// `native.dns.lookup(resolver, name, family)` (`resolver` a `Resolver`; `BadHandle` once closed or for another scope's): Promise of the addresses, packed as `[4 | 6, octets]*`; `family` is
 /// 4, 6 or 0 for both (IPv6 first). Rejects `NotFound` (`subject`: the name), `TimedOut`, `ServerFailure`, ...
-#[native(side_effect = "any", path = "dns.lookup", promise)]
+#[runtime::promise]
+#[native(side_effect = "any", path = "dns.lookup")]
 fn dns_lookup(
     host: &mut HostState,
     key: ScopeKey,

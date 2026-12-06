@@ -13,7 +13,8 @@ use origine_api_core::{NativeError, errno};
 
 use crate::conn::{Busy, Conn, Front};
 use crate::decode::ArrayBufferArg;
-use crate::native::{Op, host_ref};
+use crate::native::host_ref;
+use crate::runtime::Op;
 use crate::net::{SockAddr, Use, allowed};
 use crate::stream::resolved;
 use crate::{HostState, IntoJs, class, native, sub};
@@ -101,7 +102,8 @@ pub(crate) struct PullUdpSocket(Front);
 impl PullUdpSocket {
     /// The next datagram: `{ data, addr }`, `data` its first `length` bytes at most (the rest is dropped, as
     /// `recvfrom(2)` does).
-    #[method(promise, name = "recvFrom")]
+    #[runtime::promise]
+    #[method(name = "recvFrom")]
     fn recv_from(
         &self,
         host: &HostState,
@@ -121,7 +123,8 @@ impl PullUdpSocket {
         }))
     }
 
-    #[method(promise, name = "sendTo")]
+    #[runtime::promise]
+    #[method(name = "sendTo")]
     fn send_to(
         &self,
         host: &HostState,
@@ -185,7 +188,8 @@ impl EventUdpSocket {
         Ok(self.0.conn()?.flow.paused())
     }
 
-    #[method(promise, name = "sendTo")]
+    #[runtime::promise]
+    #[method(name = "sendTo")]
     fn send_to(
         &self,
         host: &HostState,

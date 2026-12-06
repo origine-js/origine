@@ -27,7 +27,8 @@ use origine_io::rt::AbortHandle;
 use crate::decode::ArrayBufferArg;
 use crate::fields::HeaderList;
 use crate::io::{Closable, Io, IoCore};
-use crate::native::{Op, host_mut, host_ref};
+use crate::native::{host_mut, host_ref};
+use crate::runtime::Op;
 use crate::sockstream::{StreamArg, Under};
 use crate::{FromJs, HostState, IntoJs, class, native};
 
@@ -591,7 +592,8 @@ pub(crate) struct PullH2Session(Rc<H2Core>);
 impl PullH2Session {
     /// The next frame event, `undefined` once the session is over; rejects once with the failure of a session
     /// that failed.
-    #[method(promise)]
+    #[runtime::promise]
+    #[method]
     fn next(
         &self,
         host: &mut HostState,
@@ -617,7 +619,8 @@ impl PullH2Session {
     }
 
     /// Queues DATA (copied now); resolves once it was packed into frames (inside the peer's windows).
-    #[method(promise, name = "submitData")]
+    #[runtime::promise]
+    #[method(name = "submitData")]
     fn submit_data(
         &self,
         host: &mut HostState,
@@ -813,7 +816,8 @@ impl EventH2Session {
     }
 
     /// Queues DATA (copied now); resolves once it was packed into frames (inside the peer's windows).
-    #[method(promise, name = "submitData")]
+    #[runtime::promise]
+    #[method(name = "submitData")]
     fn submit_data(
         &self,
         host: &mut HostState,

@@ -39,7 +39,7 @@ pub mod native;
 mod net;
 pub mod pinned;
 mod registry;
-mod runtime;
+pub mod runtime;
 #[cfg(any(feature = "tls", feature = "http", feature = "dns"))]
 mod sockstream;
 mod stream;

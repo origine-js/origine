@@ -563,7 +563,7 @@ impl H2SessionUnshaped {
                 return;
             }
             let weak = weak.clone();
-            let run: crate::host::Completion = Box::new(move |scope| deliver(scope, &weak));
+            let run: crate::runtime::Completion = Box::new(move |scope| deliver(scope, &weak));
             if let Ok(mut completions) = completions.try_borrow_mut() {
                 completions.push(run);
             }
@@ -777,7 +777,7 @@ impl EventH2Session {
         let hub = ensure_hub(scope, &self.0)?;
         let function = v8::Global::new(scope, handler);
         let host = host_mut(scope)?;
-        let hub_ref = host.h2_hubs.get_mut(&hub).ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
+        let hub_ref = host.http_mut().h2_hubs.get_mut(&hub).ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
         let entry = hub_ref.next_entry;
         hub_ref.next_entry += 1;
         hub_ref.handlers.push((event, entry, function));
@@ -787,7 +787,7 @@ impl EventH2Session {
 
     fn pause(&self, scope: &mut v8::PinScope<'_, '_>) -> Result<(), NativeError> {
         let hub = ensure_hub(scope, &self.0)?;
-        if let Some(hub) = host_mut(scope)?.h2_hubs.get_mut(&hub) {
+        if let Some(hub) = host_mut(scope)?.http_mut().h2_hubs.get_mut(&hub) {
             hub.paused = true;
         }
         Ok(())
@@ -796,7 +796,7 @@ impl EventH2Session {
     fn resume(&self, scope: &mut v8::PinScope<'_, '_>) -> Result<(), NativeError> {
         let hub = ensure_hub(scope, &self.0)?;
         let host = host_mut(scope)?;
-        if let Some(hub) = host.h2_hubs.get_mut(&hub) {
+        if let Some(hub) = host.http_mut().h2_hubs.get_mut(&hub) {
             hub.paused = false;
         }
         schedule(host, &self.0);
@@ -805,7 +805,7 @@ impl EventH2Session {
 
     #[getter]
     fn paused(&self, host: &HostState) -> bool {
-        self.0.hub.get().and_then(|hub| host.h2_hubs.get(&hub)).is_none_or(|hub| hub.paused || hub.handlers.is_empty())
+        self.0.hub.get().and_then(|hub| host.http().h2_hubs.get(&hub)).is_none_or(|hub| hub.paused || hub.handlers.is_empty())
     }
 
     /// Queues a header block (pseudo header fields first) on `streamId`, or on a new stream (`0`, a client);
@@ -999,9 +999,9 @@ fn ensure_hub(scope: &mut v8::PinScope<'_, '_>, core: &Rc<H2Core>) -> Result<u32
     let current = scope.get_current_context();
     let context = v8::Global::new(scope, current);
     let host = host_mut(scope)?;
-    let id = host.next_h2_hub;
-    host.next_h2_hub = id.checked_add(1).ok_or(NativeError::Errno(errno::UNSUPPORTED))?;
-    host.h2_hubs.insert(id, H2Hub { core: Rc::clone(core), context, handlers: Vec::new(), next_entry: 0, paused: false });
+    let id = host.http_mut().next_h2_hub;
+    host.http_mut().next_h2_hub = id.checked_add(1).ok_or(NativeError::Errno(errno::UNSUPPORTED))?;
+    host.http_mut().h2_hubs.insert(id, H2Hub { core: Rc::clone(core), context, handlers: Vec::new(), next_entry: 0, paused: false });
     core.hub.set(Some(id));
     Ok(id)
 }
@@ -1012,7 +1012,7 @@ fn schedule(host: &HostState, core: &Rc<H2Core>) {
         return;
     }
     let weak = Rc::downgrade(core);
-    let run: crate::host::Completion = Box::new(move |scope| deliver(scope, &weak));
+    let run: crate::runtime::Completion = Box::new(move |scope| deliver(scope, &weak));
     host.completions().borrow_mut().push(run);
 }
 
@@ -1024,7 +1024,7 @@ fn deliver(scope: &mut v8::PinScope<'_, '_, ()>, core: &Weak<H2Core>) {
     let Some(id) = core.hub.get() else { return };
     loop {
         let Some(host) = scope.get_slot::<HostState>() else { return };
-        let Some(hub) = host.h2_hubs.get(&id) else { return };
+        let Some(hub) = host.http().h2_hubs.get(&id) else { return };
         if hub.paused || hub.handlers.is_empty() {
             return;
         }
@@ -1044,7 +1044,7 @@ fn deliver(scope: &mut v8::PinScope<'_, '_, ()>, core: &Weak<H2Core>) {
         scope.perform_microtask_checkpoint();
         if kind == "close" {
             if let Some(host) = scope.get_slot_mut::<HostState>() {
-                host.h2_hubs.remove(&id);
+                host.http_mut().h2_hubs.remove(&id);
             }
             core.hub.set(None);
             return;
@@ -1075,7 +1075,7 @@ fn event_type(event: &FrameEvent) -> &'static str {
 fn handlers(scope: &mut v8::PinScope<'_, '_>, id: u32, kind: &str) -> Vec<v8::Global<v8::Function>> {
     scope
         .get_slot::<HostState>()
-        .and_then(|host| host.h2_hubs.get(&id))
+        .and_then(|host| host.http().h2_hubs.get(&id))
         .map(|hub| hub.handlers.iter().filter(|(k, _, _)| k == kind).map(|(_, _, f)| f.clone()).collect())
         .unwrap_or_default()
 }
@@ -1134,7 +1134,7 @@ pub(crate) struct H2Registration {
 impl H2Registration {
     /// Removes the handler; `true` if it was registered.
     fn unregister(&self, host: &mut HostState) -> bool {
-        let Some(hub) = host.h2_hubs.get_mut(&self.hub) else { return false };
+        let Some(hub) = host.http_mut().h2_hubs.get_mut(&self.hub) else { return false };
         let before = hub.handlers.len();
         hub.handlers.retain(|(_, entry, _)| *entry != self.entry);
         hub.handlers.len() != before

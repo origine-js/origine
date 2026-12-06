@@ -154,7 +154,7 @@ mod js {
     use super::*;
     use crate::HostState;
     use crate::decode::ArrayBufferArg;
-    use crate::host::{Completion, CompletionQueue};
+    use crate::runtime::{Completion, CompletionQueue};
 
     /// The transport under a TLS stream or an HTTP/2 session: a native socket (plain or TLS), or a duck-typed JS stream.
     pub(crate) enum Under {
@@ -476,7 +476,7 @@ mod js {
             let id = self.id;
             self.schedule(move |scope| {
                 if let Some(host) = scope.get_slot_mut::<HostState>() {
-                    host.js_streams.entries.remove(&id);
+                    host.io_mut().js_streams.entries.remove(&id);
                 }
             });
         }
@@ -542,8 +542,8 @@ mod js {
                 ));
             }
             let host = crate::native::host_mut(scope)?;
-            let id = host.js_streams.next;
-            host.js_streams.next = id.checked_add(1).ok_or(NativeError::Errno(errno::UNSUPPORTED))?;
+            let id = host.io_mut().js_streams.next;
+            host.io_mut().js_streams.next = id.checked_add(1).ok_or(NativeError::Errno(errno::UNSUPPORTED))?;
             let stream = Rc::new(JsStream {
                 id,
                 completions: host.completions(),
@@ -556,7 +556,7 @@ mod js {
             let current = scope.get_current_context();
             let context = v8::Global::new(scope, current);
             let entry = JsEntry { object, context, runtime: io.runtime, stream: Rc::downgrade(&stream), writing: None };
-            crate::native::host_mut(scope)?.js_streams.entries.insert(id, entry);
+            crate::native::host_mut(scope)?.io_mut().js_streams.entries.insert(id, entry);
             Ok(stream)
         }
     }
@@ -564,7 +564,7 @@ mod js {
     /// The object and context of stream `id`, if it is still known (its Rust side may be gone: an `end` or `close`
     /// it scheduled still runs).
     fn lookup(scope: &mut v8::PinScope<'_, '_, ()>, id: u32) -> Option<(v8::Global<v8::Object>, v8::Global<v8::Context>)> {
-        let entry = scope.get_slot::<HostState>()?.js_streams.entries.get(&id)?;
+        let entry = scope.get_slot::<HostState>()?.io().js_streams.entries.get(&id)?;
         Some((entry.object.clone(), entry.context.clone()))
     }
 
@@ -631,7 +631,7 @@ mod js {
     /// Finishes the pending read of stream `id`.
     fn read_done(scope: &mut v8::PinScope<'_, '_>, id: u32, result: Result<Vec<u8>, JsStreamError>) {
         let stream =
-            scope.get_slot::<HostState>().and_then(|host| host.js_streams.entries.get(&id)).and_then(|entry| entry.stream.upgrade());
+            scope.get_slot::<HostState>().and_then(|host| host.io().js_streams.entries.get(&id)).and_then(|entry| entry.stream.upgrade());
         if let Some(stream) = stream {
             stream.read.borrow_mut().finish(result);
         }
@@ -640,7 +640,7 @@ mod js {
     /// Finishes the pending write of stream `id`.
     fn write_done(scope: &mut v8::PinScope<'_, '_>, id: u32, result: Result<(), JsStreamError>) {
         let host = scope.get_slot_mut::<HostState>();
-        let Some(entry) = host.and_then(|host| host.js_streams.entries.get_mut(&id)) else { return };
+        let Some(entry) = host.and_then(|host| host.io_mut().js_streams.entries.get_mut(&id)) else { return };
         entry.writing = None;
         if let Some(stream) = entry.stream.upgrade() {
             stream.write.borrow_mut().finish(result);
@@ -749,7 +749,7 @@ mod js {
             return write_done(scope, id, Err(JsStreamError::Rejected { method: Method::Put, errno: None }));
         };
         let view = v8::Global::new(scope, view);
-        if let Some(entry) = scope.get_slot_mut::<HostState>().and_then(|host| host.js_streams.entries.get_mut(&id)) {
+        if let Some(entry) = scope.get_slot_mut::<HostState>().and_then(|host| host.io_mut().js_streams.entries.get_mut(&id)) {
             entry.writing = Some((view, 0));
         }
         put_more(scope, id);
@@ -757,7 +757,7 @@ mod js {
 
     /// Puts what is left of the write of stream `id`; waits for `queued.drained()` when the stream took less.
     fn put_more(scope: &mut v8::PinScope<'_, '_>, id: u32) {
-        let entry = scope.get_slot::<HostState>().and_then(|host| host.js_streams.entries.get(&id));
+        let entry = scope.get_slot::<HostState>().and_then(|host| host.io().js_streams.entries.get(&id));
         let Some((object, Some((view, offset)))) = entry.map(|entry| (entry.object.clone(), entry.writing.clone())) else { return };
         let object = v8::Local::new(scope, object);
         let view = v8::Local::new(scope, view);
@@ -781,7 +781,7 @@ mod js {
         if offset == len {
             return write_done(scope, id, Ok(()));
         }
-        if let Some(entry) = scope.get_slot_mut::<HostState>().and_then(|host| host.js_streams.entries.get_mut(&id))
+        if let Some(entry) = scope.get_slot_mut::<HostState>().and_then(|host| host.io_mut().js_streams.entries.get_mut(&id))
             && let Some((_, at)) = entry.writing.as_mut()
         {
             *at = offset;

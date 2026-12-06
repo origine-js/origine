@@ -11,6 +11,8 @@
 //! it, runs the loop until quiet, releases its grants and destroys it. The objects stay allocated until they are
 //! collected and answer `BadHandle` (or `closed === true`) from then on.
 
+use std::any::Any;
+use std::collections::BTreeMap;
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::{Rc, Weak};
@@ -20,12 +22,13 @@ use origine_api_core::{BackendChoice, NativeError, errno};
 use origine_io::Loop;
 
 use crate::conn::{Conn, Kind};
-use crate::host::Pending;
+use crate::runtime::Pending;
 use crate::native::{ScopeKey, host_mut, host_ref};
 use crate::runtime::Op;
 use crate::net::{SockAddr, Socket, Use, allowed, bind_datagram, connect_stream};
 use crate::stream::{TcpListenerUnshaped, TcpStreamUnshaped};
-use crate::sub::{Events, Idle};
+use crate::runtime::{Guest, Listening, RuntimeGuest};
+use crate::sub::{Events, Hub, Idle};
 use crate::udp::UdpSocketUnshaped;
 use crate::{HostState, class, native};
 
@@ -132,8 +135,8 @@ fn io_create<'s>(
         next_timer: Cell::new(0),
         conns: host.conns_of(runtime),
         closers: host.closers_of(runtime),
-        events: Rc::clone(&host.events),
-        refill: Rc::clone(&host.refill),
+        events: Rc::clone(&host.io().events),
+        refill: Rc::clone(&host.io().refill),
         idle: host.idle_of(runtime),
     });
     let io = class::wrap(scope, Io(Rc::clone(&core)))?;
@@ -207,7 +210,7 @@ impl Io {
     /// Closes the runtime (see the module docs). Every call returns the same promise.
     fn close<'s>(&self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
         let runtime = self.0.runtime;
-        if let Some(promise) = host_ref(scope)?.closings.get(&runtime).cloned() {
+        if let Some(promise) = host_ref(scope)?.io().closings.get(&runtime).cloned() {
             return Ok(v8::Local::new(scope, promise).into());
         }
         let resolver = v8::PromiseResolver::new(scope).ok_or(NativeError::Errno(errno::UNEXPECTED))?;
@@ -220,7 +223,7 @@ impl Io {
         let closing = host.begin_close(self.0.owner, runtime, Pending::new(resolver_global, context, runtime, None));
         match closing {
             Ok(canceled) => {
-                host.closings.insert(runtime, promise_global);
+                host.io_mut().closings.insert(runtime, promise_global);
                 for pending in canceled {
                     crate::runtime::finish::<()>(scope, pending, Err(NativeError::Errno(errno::CANCELED)));
                 }
@@ -383,6 +386,151 @@ impl IoUdp {
     }
 }
 
+/// The descriptors made on a runtime (shared with its `IoCore`), closed with it.
+pub(crate) type Conns = Rc<RefCell<Vec<Weak<Conn>>>>;
+
+/// The io extension's state of one Host.
+pub(crate) struct IoState {
+    /// The network ceiling (what `api.net` and the resolvers may reach); nothing until configured.
+    pub(crate) net: origine_api_core::NetRules,
+    /// The event hubs of the conns that have handlers (`sub.rs`), by an id that never reaches JS.
+    pub(crate) hubs: BTreeMap<u32, Hub>,
+    pub(crate) next_hub: u32,
+    /// The promise of each runtime's `close()`, which every later call returns.
+    pub(crate) closings: BTreeMap<u32, v8::Global<v8::Promise>>,
+    pub(crate) events: Events,
+    pub(crate) refill: Rc<RefCell<Vec<u32>>>,
+    idle: BTreeMap<u32, Rc<Idle>>,
+    /// The duck-typed streams protocol engines run over (`sockstream.rs`).
+    #[cfg(any(feature = "tls", feature = "http"))]
+    pub(crate) js_streams: crate::sockstream::JsStreams,
+    /// Per runtime: its descriptors and the other objects closed with it.
+    runtimes: BTreeMap<u32, (Conns, Closers)>,
+}
+
+impl IoState {
+    fn new() -> IoState {
+        IoState {
+            net: origine_api_core::NetRules::none(),
+            hubs: BTreeMap::new(),
+            next_hub: 1,
+            closings: BTreeMap::new(),
+            events: Rc::default(),
+            refill: Rc::default(),
+            idle: BTreeMap::new(),
+            #[cfg(any(feature = "tls", feature = "http"))]
+            js_streams: crate::sockstream::JsStreams::default(),
+            runtimes: BTreeMap::new(),
+        }
+    }
+}
+
+impl HostState {
+    /// The io extension's state.
+    pub(crate) fn io(&self) -> &IoState {
+        self.ext(&SLOT).expect("the io extension is in the registry")
+    }
+
+    /// The io extension's state, mutably.
+    pub(crate) fn io_mut(&mut self) -> &mut IoState {
+        self.ext_mut(&SLOT).expect("the io extension is in the registry")
+    }
+
+    /// The descriptors of runtime `runtime` (shared with its `IoCore`).
+    pub(crate) fn conns_of(&mut self, runtime: u32) -> Conns {
+        Rc::clone(&self.io_mut().runtimes.entry(runtime).or_default().0)
+    }
+
+    /// The other objects closed with runtime `runtime` (shared with its `IoCore`).
+    pub(crate) fn closers_of(&mut self, runtime: u32) -> Closers {
+        Rc::clone(&self.io_mut().runtimes.entry(runtime).or_default().1)
+    }
+
+    /// The idle counters of runtime `runtime`.
+    pub(crate) fn idle_of(&mut self, runtime: u32) -> Rc<Idle> {
+        Rc::clone(self.io_mut().idle.entry(runtime).or_default())
+    }
+}
+
+struct IoGuest;
+
+impl RuntimeGuest for IoGuest {
+    fn canceled(&self, host: &mut HostState, id: u32) -> Vec<Box<dyn Any>> {
+        crate::sub::drop_hubs(host, id);
+        let io = host.io_mut();
+        #[cfg(any(feature = "tls", feature = "http"))]
+        io.js_streams.drop_runtime(id);
+        let (conns, closers) = io.runtimes.get(&id).map(|(conns, closers)| (Rc::clone(conns), Rc::clone(closers))).unwrap_or_default();
+        let conns = std::mem::take(&mut *conns.borrow_mut());
+        for conn in conns.iter().filter_map(Weak::upgrade) {
+            conn.close();
+        }
+        let closers = std::mem::take(&mut *closers.borrow_mut());
+        for closer in closers.iter().filter_map(Weak::upgrade) {
+            closer.close_now();
+        }
+        Vec::new()
+    }
+
+    fn removed(&self, host: &mut HostState, id: u32) {
+        let io = host.io_mut();
+        io.idle.remove(&id);
+        io.runtimes.remove(&id);
+    }
+
+    fn listening(&self, host: &HostState, id: u32) -> Listening {
+        // Subscription pumps and their in-flight receives only listen; they never keep the host alive.
+        host.io().idle.get(&id).map_or(Listening::default(), |idle| Listening { tasks: idle.pumps.get(), ops: idle.recving.get() })
+    }
+}
+
+/// The guest the runtime extension calls on cancel, removal and the live count.
+pub static GUEST: Guest = Guest(&IoGuest);
+
+fn state_new() -> Box<dyn Any> {
+    Box::new(IoState::new())
+}
+
+/// The network ceiling. Text that does not parse grants nothing (the embedder checks it with
+/// `origine_api_net_rules_check` first, to say why).
+fn configure(host: &mut HostState, cfg: &crate::OriginCfg) {
+    let text = if cfg.net_rules.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: the caller of `origine_api_configure` guarantees `net_rules` points at `net_rules_len` readable bytes for the call.
+        unsafe { std::slice::from_raw_parts(cfg.net_rules, cfg.net_rules_len) }
+    };
+    host.io_mut().net = std::str::from_utf8(text).ok().and_then(|text| origine_api_core::NetRules::parse(text).ok()).unwrap_or_default();
+}
+
+fn deliver(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
+    crate::sub::refill(scope);
+    crate::sub::deliver_all(scope)
+}
+
+fn work(host: &HostState) -> usize {
+    host.io().events.borrow().len()
+}
+
+fn ready(host: &HostState) -> bool {
+    !host.io().events.borrow().is_empty()
+}
+
+fn state_drop(host: &mut HostState) {
+    let io = host.io_mut();
+    io.hubs.clear();
+    #[cfg(any(feature = "tls", feature = "http"))]
+    io.js_streams.clear();
+    io.closings.clear();
+    io.events.borrow_mut().clear();
+}
+
+fn shutdown(host: &mut HostState) {
+    let io = host.io_mut();
+    io.hubs.clear();
+    io.idle.clear();
+}
+
 crate::extension! {
     name: "io",
     natives: [
@@ -416,5 +564,14 @@ crate::extension! {
         #[cfg(feature = "tls")] crate::tls::PullTlsStream,
         #[cfg(feature = "tls")] crate::tls::EventTlsStream,
     ],
-    hooks: {},
+    hooks: {
+        state_new: state_new,
+        configure: configure,
+        deliver: deliver,
+        work: work,
+        ready: ready,
+        state_drop: state_drop,
+        shutdown: shutdown,
+    },
+    guest: GUEST,
 }

@@ -9,15 +9,18 @@
 //! decides to park happen under the channel's lock, so a wake cannot be lost.
 
 use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use origine_api_core::{NativeError, errno};
 
-use crate::host::{HostState, Pending};
+use crate::host::HostState;
+use crate::runtime::Pending;
 use crate::message::{self, Message, Received};
 use crate::native;
 use crate::native::error_value;
 use crate::sys;
+use std::any::Any;
 
 struct State {
     queue: VecDeque<Message>,
@@ -171,7 +174,7 @@ fn settle_unit(scope: &mut v8::PinScope<'_, '_, ()>, pending: Pending, result: R
 /// Retries the parked operations of this isolate; returns how many settled. Called by every poll.
 pub(crate) fn service(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
     let (isolate, waits) = match scope.get_slot_mut::<HostState>() {
-        Some(host) if !host.chan_waits.is_empty() => (host.isolate, std::mem::take(&mut host.chan_waits)),
+        Some(host) if !host.channel().chan_waits.is_empty() => (host.core.isolate, std::mem::take(&mut host.channel_mut().chan_waits)),
         _ => return 0,
     };
     let mut parked = Vec::new();
@@ -203,8 +206,8 @@ pub(crate) fn service(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
         }
     }
     if let Some(host) = scope.get_slot_mut::<HostState>() {
-        parked.append(&mut host.chan_waits);
-        host.chan_waits = parked;
+        parked.append(&mut host.channel_mut().chan_waits);
+        host.channel_mut().chan_waits = parked;
     }
     settled
 }
@@ -284,7 +287,7 @@ fn channel_create(host: &mut HostState, capacity: u32) -> Result<Ends, NativeErr
         recv_waiters: Vec::new(),
         send_waiters: Vec::new(),
     }));
-    let owner = host.isolate;
+    let owner = host.core.isolate;
     let tx = add_end(End::Sender, Arc::clone(&chan), owner)?;
     let rx = match add_end(End::Receiver, chan, owner) {
         Ok(rx) => rx,
@@ -314,7 +317,7 @@ fn channel_brand<'s>(
 #[native(side_effect = "any", path = "channel.setPortFactory")]
 fn channel_set_port_factory<'s>(scope: &mut v8::PinScope<'s, '_>, factory: v8::Local<'s, v8::Function>) -> Result<(), NativeError> {
     let global = std::rc::Rc::new(v8::Global::new(scope, factory));
-    native::host_mut(scope)?.port_factory = Some(global);
+    native::host_mut(scope)?.channel_mut().port_factory = Some(global);
     Ok(())
 }
 
@@ -322,7 +325,7 @@ fn channel_set_port_factory<'s>(scope: &mut v8::PinScope<'s, '_>, factory: v8::L
 /// `event.identity`.
 #[native(side_effect = "any", path = "channel.identify")]
 fn channel_identify(host: &mut HostState, identity: u32) -> Result<(), NativeError> {
-    host.identity = identity;
+    host.channel_mut().identity = identity;
     Ok(())
 }
 
@@ -444,7 +447,7 @@ fn promise<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<(v8::Local<'s, v8::Pr
 }
 
 fn park(scope: &mut v8::PinScope<'_, '_>, wait: Wait) -> Result<(), NativeError> {
-    native::host_mut(scope)?.chan_waits.push(wait);
+    native::host_mut(scope)?.channel_mut().chan_waits.push(wait);
     Ok(())
 }
 
@@ -464,7 +467,7 @@ fn channel_send<'s>(
     let message = message::encode(scope, value, &items)?;
     let (resolver, pending) = promise(scope)?;
     let promise = resolver.get_promise(scope);
-    let isolate = native::host_mut(scope)?.isolate;
+    let isolate = native::host_mut(scope)?.core.isolate;
     match try_send(tx, message, isolate) {
         Ok(Sent::Done) => {
             let _ = resolver.resolve(scope, v8::undefined(scope).into());
@@ -488,7 +491,7 @@ fn channel_recv<'s>(scope: &mut v8::PinScope<'s, '_>, rx: u32) -> Result<v8::Loc
     find(rx, End::Receiver)?;
     let (resolver, pending) = promise(scope)?;
     let promise = resolver.get_promise(scope);
-    let isolate = native::host_mut(scope)?.isolate;
+    let isolate = native::host_mut(scope)?.core.isolate;
     match try_recv(rx, isolate) {
         Ok(Some(message)) => {
             drop(pending);
@@ -512,6 +515,49 @@ fn channel_recv<'s>(scope: &mut v8::PinScope<'s, '_>, rx: u32) -> Result<v8::Loc
     Ok(promise.into())
 }
 
+/// The channel extension's state of one Host.
+#[derive(Default)]
+pub(crate) struct ChannelState {
+    /// Channel operations parked until the other side acts; settled by [`service`].
+    pub(crate) chan_waits: Vec<Wait>,
+    /// The number messages sent from this isolate carry as `identity` (set by `channel.identify`).
+    pub(crate) identity: u32,
+    /// Rebuilds a received port (registered by the glue, `channel.setPortFactory`).
+    pub(crate) port_factory: Option<Rc<v8::Global<v8::Function>>>,
+}
+
+impl HostState {
+    /// The channel extension's state.
+    pub(crate) fn channel(&self) -> &ChannelState {
+        self.ext(&SLOT).expect("the channel extension is in the registry")
+    }
+
+    /// The channel extension's state, mutably.
+    pub(crate) fn channel_mut(&mut self) -> &mut ChannelState {
+        self.ext_mut(&SLOT).expect("the channel extension is in the registry")
+    }
+}
+
+fn state_new() -> Box<dyn Any> {
+    Box::new(ChannelState::default())
+}
+
+fn deliver(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
+    service(scope)
+}
+
+fn work(host: &HostState) -> usize {
+    host.channel().chan_waits.len()
+}
+
+fn state_drop(host: &mut HostState) {
+    let isolate = host.core.isolate;
+    let channel = host.channel_mut();
+    channel.chan_waits.clear();
+    channel.port_factory = None;
+    release_owned(isolate);
+}
+
 crate::extension! {
     name: "channel",
     natives: [
@@ -526,5 +572,5 @@ crate::extension! {
         channel_send,
         channel_recv,
     ],
-    hooks: {},
+    hooks: { state_new: state_new, deliver: deliver, work: work, state_drop: state_drop },
 }

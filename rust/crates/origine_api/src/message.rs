@@ -199,7 +199,7 @@ pub fn encode<'s>(
     value: v8::Local<'s, v8::Value>,
     transfer: &[v8::Local<'s, v8::Value>],
 ) -> Result<Message, NativeError> {
-    let identity = scope.get_slot::<HostState>().map_or(0, |host| host.identity);
+    let identity = scope.get_slot::<HostState>().map_or(0, |host| host.channel().identity);
     let shared = Rc::new(RefCell::new(Vec::new()));
     let refusal = Rc::new(RefCell::new(None));
     let mut buffers = Vec::new();
@@ -267,7 +267,7 @@ pub fn decode<'s>(scope: &mut v8::PinScope<'s, '_>, message: Message) -> Result<
     let Message { data, shared, items, identity } = message;
     let invalid = || NativeError::Errno(errno::INVALID_INPUT);
     let (owner, factory) = match scope.get_slot::<HostState>() {
-        Some(host) => (host.isolate, host.port_factory.clone()),
+        Some(host) => (host.core.isolate, host.channel().port_factory.clone()),
         None => (0, None),
     };
     let mut transfer = Vec::with_capacity(items.len());

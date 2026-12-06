@@ -17,7 +17,7 @@ pub struct Extension {
     pub hooks: Hooks,
     pub slot: &'static Slot,
     /// A `runtime` guest, opaque to core. Read only by `runtime`.
-    pub guest: Option<&'static (dyn Any + Sync)>,
+    pub guest: Option<&'static (dyn Any + Send + Sync)>,
 }
 
 /// The lifecycle hooks of an extension; every one is optional.

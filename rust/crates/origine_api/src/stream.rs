@@ -510,7 +510,7 @@ fn positive(value: f64) -> Result<usize, NativeError> {
 }
 
 impl SendQueue {
-    fn spawner(host: &HostState, runtime: u32) -> impl Fn(crate::host::Task) -> Result<origine_io::rt::AbortHandle, NativeError> + '_ {
+    fn spawner(host: &HostState, runtime: u32) -> impl Fn(crate::runtime::Task) -> Result<origine_io::rt::AbortHandle, NativeError> + '_ {
         move |task| host.spawn_detached(runtime, task)
     }
 }

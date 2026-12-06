@@ -7,6 +7,7 @@
 //! `next`. A session keeps the program alive until the guest destroys it or the connection ends (its
 //! driver's pending read counts as work): lifetime is visible, `destroy` is the release.
 
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -23,7 +24,7 @@ use crate::decode::ArrayBufferArg;
 use crate::fields::HeaderList;
 use crate::native;
 use crate::native::ScopeKey;
-use crate::runtime::Op;
+use crate::runtime::{Guest, Op, RuntimeGuest};
 use crate::sockstream::{StreamArg, Under};
 
 struct Conn {
@@ -49,12 +50,12 @@ impl Conn {
 
 /// The Host's HTTP/2 sessions. Ids are never reused while the table lives.
 #[derive(Default)]
-pub(crate) struct HttpState {
+pub(crate) struct Sessions {
     next: u32,
     conns: BTreeMap<u32, Rc<Conn>>,
 }
 
-impl HttpState {
+impl Sessions {
     pub(crate) fn clear(&mut self) {
         for conn in std::mem::take(&mut self.conns).into_values() {
             conn.abort.abort();
@@ -147,8 +148,8 @@ fn http_session<'s>(
     }
     let (handle, driver) = connect(role, Limits { streams, headers, window, connection, batch }, Rc::clone(&under)).map_err(h2_error)?;
     let host = crate::native::host_mut(scope)?;
-    let session = host.http.next.checked_add(1).ok_or(NativeError::Errno(errno::PERMISSION_DENIED))?;
-    host.http.next = session;
+    let session = host.http_mut().sessions.next.checked_add(1).ok_or(NativeError::Errno(errno::PERMISSION_DENIED))?;
+    host.http_mut().sessions.next = session;
     let closing = Rc::clone(&under);
     let abort = host.spawn_detached(
         io.runtime,
@@ -157,7 +158,7 @@ fn http_session<'s>(
             closing.shutdown();
         }),
     )?;
-    host.http.conns.insert(
+    host.http_mut().sessions.conns.insert(
         session,
         Rc::new(Conn { owner: key, runtime: io.runtime, connection: handle, exchanges: RefCell::default(), abort, under }),
     );
@@ -172,7 +173,7 @@ fn http_ready(
     key: ScopeKey,
     session: u32,
 ) -> Result<Op<'static, impl Future<Output = Result<(), NativeError>> + use<>>, NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     Ok(Op::new(conn.runtime, async move { conn.connection.ready().await.map_err(conn_error) }))
 }
 
@@ -184,7 +185,7 @@ fn http_ping(
     key: ScopeKey,
     session: u32,
 ) -> Result<Op<'static, impl Future<Output = Result<f64, NativeError>> + use<>>, NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     Ok(Op::new(conn.runtime, async move { conn.connection.ping().await.map(|d| d.as_secs_f64() * 1000.0).map_err(conn_error) }))
 }
 
@@ -192,7 +193,7 @@ fn http_ping(
 /// after `ready`), or -1 when no new stream can be opened (the peer sent GOAWAY or the connection ended).
 #[native(side_effect = "none", path = "http.peer")]
 fn http_peer(host: &mut HostState, key: ScopeKey, session: u32) -> Result<f64, NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     if conn.connection.going_away() || conn.connection.error().is_some() {
         return Ok(-1.0);
     }
@@ -202,7 +203,7 @@ fn http_peer(host: &mut HostState, key: ScopeKey, session: u32) -> Result<f64, N
 /// `native.http.goaway(session)`: starts a graceful close (GOAWAY); streams in flight finish.
 #[native(side_effect = "any", path = "http.goaway")]
 fn http_goaway(host: &mut HostState, key: ScopeKey, session: u32) -> Result<(), NativeError> {
-    host.http.conn(key, session)?.connection.close();
+    host.http_mut().sessions.conn(key, session)?.connection.close();
     Ok(())
 }
 
@@ -210,8 +211,8 @@ fn http_goaway(host: &mut HostState, key: ScopeKey, session: u32) -> Result<(), 
 /// every stream. `BadHandle` if unknown.
 #[native(side_effect = "any", path = "http.destroy")]
 fn http_destroy(host: &mut HostState, key: ScopeKey, session: u32) -> Result<(), NativeError> {
-    let conn = host.http.conn(key, session)?;
-    host.http.conns.remove(&session);
+    let conn = host.http_mut().sessions.conn(key, session)?;
+    host.http_mut().sessions.conns.remove(&session);
     conn.abort.abort();
     conn.under.shutdown();
     conn.exchanges.borrow_mut().clear();
@@ -236,7 +237,7 @@ fn http_open(
     fields: Option<&HeaderList>,
     body: u32,
 ) -> Result<u32, NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     let fields = fields_of(fields)?;
     let head = RequestHead { method: &method, scheme: &scheme, authority: &authority, path: &path };
     let exchange = conn.connection.open(&head, &fields, body_of(body)?).map_err(h2_error)?;
@@ -252,7 +253,7 @@ fn http_accept(
     key: ScopeKey,
     session: u32,
 ) -> Result<Op<'static, impl Future<Output = Result<Option<u32>, NativeError>> + use<>>, NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     Ok(Op::new(conn.runtime, async move { Ok(conn.connection.accept().await.map(|exchange| conn.insert(exchange))) }))
 }
 
@@ -328,7 +329,7 @@ fn http_next(
     session: u32,
     stream: u32,
 ) -> Result<Op<'static, impl Future<Output = Result<Option<Ev>, NativeError>> + use<>>, NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     let exchange = conn.exchange(stream)?;
     Ok(Op::new(conn.runtime, async move {
         match exchange.next().await {
@@ -341,7 +342,7 @@ fn http_next(
 /// `native.http.consume(session, stream, bytes)`: gives received body bytes back to the peer's window.
 #[native(side_effect = "any", path = "http.consume")]
 fn http_consume(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, bytes: u32) -> Result<(), NativeError> {
-    host.http.conn(key, session)?.exchange(stream)?.consume(bytes as usize);
+    host.http_mut().sessions.conn(key, session)?.exchange(stream)?.consume(bytes as usize);
     Ok(())
 }
 
@@ -357,7 +358,7 @@ fn http_respond(
     body: u32,
 ) -> Result<(), NativeError> {
     let status = u16::try_from(status).map_err(|_| NativeError::Errno(errno::INVALID_INPUT))?;
-    let exchange = host.http.conn(key, session)?.exchange(stream)?;
+    let exchange = host.http_mut().sessions.conn(key, session)?.exchange(stream)?;
     exchange.respond(status, &fields_of(fields)?, body_of(body)?).map_err(h2_error)
 }
 
@@ -372,7 +373,7 @@ fn http_send(
     stream: u32,
     data: ArrayBufferArg<'_>,
 ) -> Result<Op<'static, impl Future<Output = Result<(), NativeError>> + use<>>, NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     let exchange = conn.exchange(stream)?;
     let data = data.to_vec();
     Ok(Op::new(conn.runtime, async move { exchange.send(data).await.map_err(h2_error) }))
@@ -381,7 +382,7 @@ fn http_send(
 /// `native.http.queued(session, stream)`: bytes accepted by `send` and not yet sent.
 #[native(side_effect = "any", path = "http.queued")]
 fn http_queued(host: &mut HostState, key: ScopeKey, session: u32, stream: u32) -> Result<u32, NativeError> {
-    let queued = host.http.conn(key, session)?.exchange(stream)?.queued();
+    let queued = host.http_mut().sessions.conn(key, session)?.exchange(stream)?.queued();
     Ok(u32::try_from(queued).unwrap_or(u32::MAX))
 }
 
@@ -389,14 +390,14 @@ fn http_queued(host: &mut HostState, key: ScopeKey, session: u32, stream: u32) -
 #[native(side_effect = "any", path = "http.finish")]
 fn http_finish(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, trailers: Option<&HeaderList>) -> Result<(), NativeError> {
     let trailers = fields_of(trailers)?;
-    let exchange = host.http.conn(key, session)?.exchange(stream)?;
+    let exchange = host.http_mut().sessions.conn(key, session)?.exchange(stream)?;
     exchange.finish((!trailers.is_empty()).then_some(trailers)).map_err(h2_error)
 }
 
 /// `native.http.reset(session, stream, code)`: RST_STREAM with an HTTP/2 error code.
 #[native(side_effect = "any", path = "http.reset")]
 fn http_reset(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, code: u32) -> Result<(), NativeError> {
-    host.http.conn(key, session)?.exchange(stream)?.reset(code);
+    host.http_mut().sessions.conn(key, session)?.exchange(stream)?.reset(code);
     Ok(())
 }
 
@@ -404,10 +405,53 @@ fn http_reset(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, co
 /// cancelled (RST `CANCEL`); one whose side is complete finishes quietly.
 #[native(side_effect = "any", path = "http.release")]
 fn http_release(host: &mut HostState, key: ScopeKey, session: u32, stream: u32) -> Result<(), NativeError> {
-    let conn = host.http.conn(key, session)?;
+    let conn = host.http_mut().sessions.conn(key, session)?;
     conn.exchange(stream)?;
     conn.exchanges.borrow_mut().remove(&stream);
     Ok(())
+}
+
+/// The http extension's state of one Host.
+#[derive(Default)]
+pub(crate) struct HttpState {
+    pub(crate) sessions: Sessions,
+    /// The handlers of the event-mode HTTP/2 sessions (`h2.rs`), by an id that never reaches JS.
+    pub(crate) h2_hubs: BTreeMap<u32, crate::h2::H2Hub>,
+    pub(crate) next_h2_hub: u32,
+}
+
+impl HostState {
+    /// The http extension's state.
+    pub(crate) fn http(&self) -> &HttpState {
+        self.ext(&SLOT).expect("the http extension is in the registry")
+    }
+
+    /// The http extension's state, mutably.
+    pub(crate) fn http_mut(&mut self) -> &mut HttpState {
+        self.ext_mut(&SLOT).expect("the http extension is in the registry")
+    }
+}
+
+struct HttpGuest;
+
+impl RuntimeGuest for HttpGuest {
+    fn canceled(&self, host: &mut HostState, id: u32) -> Vec<Box<dyn Any>> {
+        host.http_mut().h2_hubs.retain(|_, hub| hub.runtime() != id);
+        Vec::new()
+    }
+}
+
+/// The guest the runtime extension calls on cancel.
+pub static GUEST: Guest = Guest(&HttpGuest);
+
+fn state_new() -> Box<dyn Any> {
+    Box::new(HttpState { next_h2_hub: 1, ..HttpState::default() })
+}
+
+fn state_drop(host: &mut HostState) {
+    let http = host.http_mut();
+    http.h2_hubs.clear();
+    http.sessions.clear();
 }
 
 crate::extension! {
@@ -438,5 +482,6 @@ crate::extension! {
         http_reset,
         http_release,
     ],
-    hooks: {},
+    hooks: { state_new: state_new, state_drop: state_drop },
+    guest: GUEST,
 }

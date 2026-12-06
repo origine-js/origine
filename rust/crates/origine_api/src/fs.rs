@@ -4,18 +4,22 @@
 //!
 //! Each native is `native.fsAsync.<camelCase>` in JS (its `path`) and is listed in `registry.rs`.
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::os::fd::{AsFd, IntoRawFd, OwnedFd};
 use std::future::Future;
 use std::rc::Rc;
 
 use origine_api_core::{NativeError, errno};
-use origine_api_fs::{DirListing, Grant, Stat};
+use origine_api_fs::{Access, DirListing, Grant, Stat};
+use origine_io::fs::Dir;
 
 use crate::decode::{DirRef, FileRef, Limit};
 use crate::runtime;
 use crate::native;
 use crate::native::{ScopeKey, host_mut};
-use crate::runtime::Op;
+use crate::runtime::{Guest, Op, RuntimeGuest};
 use crate::pinned::{self, GuestBuf};
 use crate::{ArrayBufferArg, HostState, IntoJs};
 use origine_api_core::pin;
@@ -591,6 +595,121 @@ fn fs_async_file_pread_alloc(
     read_alloc(scope, key, file, len, Some(offset))
 }
 
+/// What the embedder configured (`origine_api_configure`).
+pub(crate) struct FsConfig {
+    pub root: Option<OwnedFd>,
+    pub write: bool,
+    pub asynchronous: bool,
+}
+
+/// A grant, the scope that owns it and the runtime it is bound to.
+pub(crate) struct GrantRecord {
+    grant: Rc<Grant>,
+    owner: ScopeKey,
+    runtime: u32,
+}
+
+/// The fs extension's state of one Host.
+pub(crate) struct FsState {
+    config: FsConfig,
+    grants: BTreeMap<u32, Rc<GrantRecord>>,
+    next_grant: u32,
+}
+
+impl HostState {
+    /// The fs extension's state.
+    pub(crate) fn fs(&self) -> &FsState {
+        self.ext(&SLOT).expect("the fs extension is in the registry")
+    }
+
+    /// The fs extension's state, mutably.
+    pub(crate) fn fs_mut(&mut self) -> &mut FsState {
+        self.ext_mut(&SLOT).expect("the fs extension is in the registry")
+    }
+
+    /// The grant `fs` of `owner` and the runtime it is bound to; `BadHandle` if unknown, foreign
+    /// or its runtime is closing.
+    pub fn grant(&self, owner: ScopeKey, fs: u32) -> Result<(Rc<Grant>, u32), NativeError> {
+        match self.fs().grants.get(&fs) {
+            Some(record) if record.owner == owner && self.runtime().open_runtime(owner, record.runtime).is_ok() => {
+                Ok((Rc::clone(&record.grant), record.runtime))
+            }
+            _ => Err(NativeError::Errno(errno::BAD_HANDLE)),
+        }
+    }
+
+    /// Prepares a grant over `root` (relative to the configured fs root) bound to runtime `io`.
+    /// Returns the runtime, the grant id and the future that opens the root; the grant is
+    /// registered by [`HostState::register_grant`] when the promise settles.
+    pub fn prepare_grant(
+        &mut self,
+        owner: ScopeKey,
+        io: u32,
+        root: &str,
+        access: u32,
+    ) -> Result<(u32, u32, Access, Dir, String), NativeError> {
+        let lp = Rc::clone(&self.runtime().open_runtime(owner, io)?.lp);
+        let denied = || NativeError::Errno(errno::PERMISSION_DENIED);
+        let access = Access::from_bits(access).ok_or(NativeError::Errno(errno::INVALID_INPUT))?;
+        let fs = self.fs_mut();
+        if !fs.config.asynchronous {
+            return Err(denied());
+        }
+        let base = fs.config.root.as_ref().ok_or_else(denied)?;
+        // The embedder's write ceiling: a request above it is rejected, never downgraded.
+        if access.write && !fs.config.write {
+            return Err(denied());
+        }
+        origine_api_fs::check_root(root)?;
+        let base = base.as_fd().try_clone_to_owned()?;
+        let id = fs.next_grant;
+        fs.next_grant = id.checked_add(1).ok_or_else(denied)?;
+        let dir = Dir::from_fd(&lp, base.into_raw_fd() as isize);
+        Ok((io, id, access, dir, if root.is_empty() { ".".to_owned() } else { root.to_owned() }))
+    }
+
+    /// Makes a freshly opened grant addressable. Fails with `Canceled` if its runtime went away.
+    pub(crate) fn register_grant(&mut self, owner: ScopeKey, runtime: u32, grant: Rc<Grant>) -> Result<(), NativeError> {
+        self.runtime().open_runtime(owner, runtime).map_err(|_| NativeError::Errno(errno::CANCELED))?;
+        self.fs_mut().grants.insert(grant.id(), Rc::new(GrantRecord { grant, owner, runtime }));
+        Ok(())
+    }
+}
+
+struct FsGuest;
+
+impl RuntimeGuest for FsGuest {
+    /// Takes the grants of runtime `id` out of reach; they are released (their descriptors close) once its loop is quiet.
+    fn canceled(&self, host: &mut HostState, id: u32) -> Vec<Box<dyn Any>> {
+        let grants = &mut host.fs_mut().grants;
+        let ids: Vec<u32> = grants.iter().filter(|(_, record)| record.runtime == id).map(|(grant, _)| *grant).collect();
+        ids.into_iter().filter_map(|grant| grants.remove(&grant)).map(|record| Box::new(record) as Box<dyn Any>).collect()
+    }
+}
+
+/// The guest the runtime extension calls on cancel.
+pub static GUEST: Guest = Guest(&FsGuest);
+
+fn state_new() -> Box<dyn Any> {
+    Box::new(FsState { config: FsConfig { root: None, write: false, asynchronous: false }, grants: BTreeMap::new(), next_grant: 1 })
+}
+
+/// The fs root and what may be done under it.
+fn configure(host: &mut HostState, cfg: &crate::OriginCfg) {
+    let root = (cfg.fs_root_fd >= 0)
+        .then(|| {
+            // SAFETY: the caller of `origine_api_configure` guarantees the descriptor is open for the duration of the call.
+            let borrowed = unsafe { std::os::fd::BorrowedFd::borrow_raw(cfg.fs_root_fd) };
+            borrowed.try_clone_to_owned().ok()
+        })
+        .flatten();
+    host.fs_mut().config = FsConfig { root, write: cfg.fs_write != 0, asynchronous: cfg.fs_async != 0 };
+}
+
+fn shutdown(host: &mut HostState) {
+    host.fs_mut().grants.clear();
+}
+
 crate::extension! {
     name: "fs",
     natives: [
@@ -625,5 +744,6 @@ crate::extension! {
         fs_async_file_set_length,
         fs_async_file_sync,
     ],
-    hooks: {},
+    hooks: { state_new: state_new, configure: configure, shutdown: shutdown },
+    guest: GUEST,
 }

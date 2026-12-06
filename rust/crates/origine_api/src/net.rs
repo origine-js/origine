@@ -280,8 +280,8 @@ pub(crate) enum Use {
 /// detail. The ceiling canonicalises (`::ffff:a.b.c.d` is `a.b.c.d`) and is about addresses, never names.
 pub(crate) fn allowed(host: &HostState, addr: SocketAddr, what: Use) -> Result<SocketAddr, NativeError> {
     let permitted = match what {
-        Use::Listen => host.net.allows_listen(&addr),
-        Use::Connect => host.net.allows_connect(&addr),
+        Use::Listen => host.io().net.allows_listen(&addr),
+        Use::Connect => host.io().net.allows_connect(&addr),
     };
     if permitted { Ok(addr) } else { Err(NativeError::Errno(errno::PERMISSION_DENIED).with_subject(addr.to_string())) }
 }

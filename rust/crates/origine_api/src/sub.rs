@@ -38,7 +38,7 @@ use origine_io::Loop;
 use origine_io::rt::AbortHandle;
 
 use crate::conn::{Conn, Kind};
-use crate::host::Task;
+use crate::runtime::Task;
 use crate::io::IoCore;
 use crate::native::host_mut;
 use crate::net::{ADDR_CAP, PEEK, SockAddr, Socket, prepare};
@@ -346,9 +346,9 @@ impl HostState {
             return Some(id);
         }
         let (context, data_event) = scope_parts?;
-        let id = self.next_hub;
-        self.next_hub = self.next_hub.checked_add(1)?;
-        self.hubs.insert(
+        let id = self.io().next_hub;
+        self.io_mut().next_hub = self.io().next_hub.checked_add(1)?;
+        self.io_mut().hubs.insert(
             id,
             Hub {
                 conn: Rc::clone(conn),
@@ -403,7 +403,7 @@ pub(crate) fn register<'s>(
     let id = ensure_hub(scope, conn)?;
     let function = v8::Global::new(scope, handler);
     let host = host_mut(scope)?;
-    let hub = host.hubs.get_mut(&id).ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
+    let hub = host.io_mut().hubs.get_mut(&id).ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
     let entry = hub.next_entry;
     hub.next_entry += 1;
     hub.handlers.push(Handler { ev, entry, function });
@@ -419,7 +419,7 @@ pub(crate) fn register<'s>(
 
 /// Removes a handler; `true` if it was registered. Without a flowing handler the conn pauses itself.
 pub(crate) fn unregister(host: &mut HostState, conn: &Rc<Conn>, id: u32, entry: u64, flows: bool) -> bool {
-    let Some(hub) = host.hubs.get_mut(&id) else { return false };
+    let Some(hub) = host.io_mut().hubs.get_mut(&id) else { return false };
     let before = hub.handlers.len();
     hub.handlers.retain(|handler| handler.entry != entry);
     let removed = hub.handlers.len() != before;
@@ -449,7 +449,7 @@ pub(crate) fn unsubscribe(host: &mut HostState, conn: &Conn) -> Result<(), Nativ
         return Err(NativeError::Errno(errno::UNSUPPORTED));
     }
     if let Some(id) = conn.flow.hub.take() {
-        host.hubs.remove(&id);
+        host.io_mut().hubs.remove(&id);
     }
     conn.flow.flowing.set(0);
     conn.flow.user_paused.set(false);
@@ -468,7 +468,7 @@ fn sync(host: &mut HostState, conn: &Conn) {
         Pause::None
     };
     let Some(id) = flow.hub.get() else { return };
-    let Some(hub) = host.hubs.get_mut(&id) else { return };
+    let Some(hub) = host.io_mut().hubs.get_mut(&id) else { return };
     if want == hub.applied {
         return;
     }
@@ -695,11 +695,11 @@ fn top_up(isolate: &mut v8::Isolate, flow: &Flow) {
 /// Refills the slabs of the streams whose pump ran out of them, and wakes the pumps.
 pub(crate) fn refill(scope: &mut v8::PinScope<'_, '_, ()>) {
     let Some(host) = scope.get_slot::<HostState>() else { return };
-    let ids = std::mem::take(&mut *host.refill.borrow_mut());
+    let ids = std::mem::take(&mut *host.io().refill.borrow_mut());
     if ids.is_empty() {
         return;
     }
-    let conns: Vec<Rc<Conn>> = ids.iter().filter_map(|id| host.hubs.get(id).map(|hub| Rc::clone(&hub.conn))).collect();
+    let conns: Vec<Rc<Conn>> = ids.iter().filter_map(|id| host.io().hubs.get(id).map(|hub| Rc::clone(&hub.conn))).collect();
     let isolate: &mut v8::Isolate = scope;
     for conn in conns {
         top_up(isolate, &conn.flow);
@@ -709,7 +709,7 @@ pub(crate) fn refill(scope: &mut v8::PinScope<'_, '_, ()>) {
 
 /// The bytes of the chunk being delivered on `conn`, if a `data` event is being dispatched: its length.
 pub(crate) fn current_length(host: &HostState, conn: &Conn) -> usize {
-    conn.flow.hub.get().and_then(|id| host.hubs.get(&id)).and_then(|hub| hub.current.as_ref()).map_or(0, |current| current.n)
+    conn.flow.hub.get().and_then(|id| host.io().hubs.get(&id)).and_then(|hub| hub.current.as_ref()).map_or(0, |current| current.n)
 }
 
 /// The lease of the chunk being delivered on `conn`: an `ArrayBuffer` of exactly its bytes, carved out of the slab
@@ -718,14 +718,14 @@ pub(crate) fn take<'s>(scope: &mut v8::PinScope<'s, '_>, conn: &Conn) -> Result<
     let over = || NativeError::type_error("the data event is over");
     let id = conn.flow.hub.get().ok_or_else(over)?;
     let host = host_mut(scope)?;
-    let current = host.hubs.get_mut(&id).and_then(|hub| hub.current.as_mut()).ok_or_else(over)?;
+    let current = host.io_mut().hubs.get_mut(&id).and_then(|hub| hub.current.as_mut()).ok_or_else(over)?;
     if let Some(lease) = current.lease.clone() {
         return Ok(v8::Local::new(scope, lease));
     }
     let store = pinned::carve(&current.slab, current.offset, current.n)?;
     let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
     let global = v8::Global::new(scope, buffer);
-    if let Some(current) = host_mut(scope)?.hubs.get_mut(&id).and_then(|hub| hub.current.as_mut()) {
+    if let Some(current) = host_mut(scope)?.io_mut().hubs.get_mut(&id).and_then(|hub| hub.current.as_mut()) {
         current.lease = Some(global);
     }
     Ok(buffer)
@@ -734,7 +734,7 @@ pub(crate) fn take<'s>(scope: &mut v8::PinScope<'s, '_>, conn: &Conn) -> Result<
 /// Delivers every queued event (handlers may queue more); returns how many.
 pub(crate) fn deliver_all(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
     let mut delivered = 0;
-    while let Some(event) = scope.get_slot::<HostState>().and_then(|host| host.events.borrow_mut().pop_front()) {
+    while let Some(event) = scope.get_slot::<HostState>().and_then(|host| host.io().events.borrow_mut().pop_front()) {
         delivered += 1;
         deliver(scope, event);
     }
@@ -755,7 +755,7 @@ enum Arg {
 fn deliver(scope: &mut v8::PinScope<'_, '_, ()>, event: Event) {
     let id = event.hub;
     let Some(host) = scope.get_slot_mut::<HostState>() else { return };
-    let Some(hub) = host.hubs.get_mut(&id) else { return };
+    let Some(hub) = host.io_mut().hubs.get_mut(&id) else { return };
     let conn = Rc::clone(&hub.conn);
     let flow = &conn.flow;
     // A paused conn holds its events back, in order. A conn the guest closed does not: its `close` (and nothing
@@ -810,7 +810,7 @@ fn deliver(scope: &mut v8::PinScope<'_, '_, ()>, event: Event) {
         Arg::None => None,
         Arg::DataEvent => scope
             .get_slot::<HostState>()
-            .and_then(|host| host.hubs.get(&id))
+            .and_then(|host| host.io().hubs.get(&id))
             .and_then(|hub| hub.data_event.clone())
             .map(|event| v8::Local::new(scope, event).into()),
         Arg::Error(code) => Some(class::guest_error(scope, NativeError::Errno(code))),
@@ -841,13 +841,13 @@ fn deliver(scope: &mut v8::PinScope<'_, '_, ()>, event: Event) {
     match ev {
         Ev::Data => {
             // A chunk the handlers did not take is dropped here, and its slab reference with it.
-            if let Some(hub) = host.hubs.get_mut(&id) {
+            if let Some(hub) = host.io_mut().hubs.get_mut(&id) {
                 hub.current = None;
             }
         }
         Ev::End => conn.peer_end(),
         Ev::Close => {
-            host.hubs.remove(&id);
+            host.io_mut().hubs.remove(&id);
             conn.flow.hub.set(None);
             if conn.flow.counted.replace(false) {
                 conn.io.idle.finished();
@@ -890,7 +890,7 @@ fn fire(scope: &mut v8::PinScope<'_, '_>, id: u32, ev: Ev, arg: Option<v8::Local
 fn handlers(scope: &mut v8::PinScope<'_, '_>, id: u32, ev: Ev) -> Vec<v8::Global<v8::Function>> {
     scope
         .get_slot::<HostState>()
-        .and_then(|host| host.hubs.get(&id))
+        .and_then(|host| host.io().hubs.get(&id))
         .map(|hub| hub.handlers.iter().filter(|handler| handler.ev == ev).map(|handler| handler.function.clone()).collect())
         .unwrap_or_default()
 }
@@ -938,7 +938,7 @@ fn unhandled(scope: &mut v8::PinScope<'_, '_>, exception: &v8::Global<v8::Value>
 
 /// Drops every hub of `runtime` without calling its handlers (the runtime is closing).
 pub(crate) fn drop_hubs(host: &mut HostState, runtime: u32) {
-    host.hubs.retain(|_, hub| {
+    host.io_mut().hubs.retain(|_, hub| {
         let keep = hub.runtime() != runtime;
         if !keep {
             hub.conn.flow.hub.set(None);

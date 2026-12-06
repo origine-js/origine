@@ -85,15 +85,15 @@ pub unsafe extern "C" fn origine_api_attach_isolate(isolate: *mut c_void) -> boo
         }
         // SAFETY: as above; the annex now exists so the reference is valid for this call only.
         let mut isolate = unsafe { v8::Isolate::from_raw_ptr(ptr) };
-        let Ok((rx, tx)) = sys::WakeRx::pair() else {
+        registry::install();
+        // A state that cannot be made (no wake channel) leaves nothing attached.
+        let Ok(mut state) = catch_unwind(HostState::new) else {
             // SAFETY: undo the annex attached above; nothing else was set up.
             unsafe { v8::Isolate::detach_foreign_annex(ptr) };
             return false;
         };
-        sys::register_waker(ptr as usize, tx);
-        registry::install();
-        let mut state = HostState::new(rx);
-        state.isolate = ptr as usize;
+        state.core.isolate = ptr as usize;
+        runtime::register_waker(&state, ptr as usize);
         isolate.set_slot(state);
         true
     });
@@ -149,29 +149,11 @@ fn unreachable_default<R>() -> R {
 pub unsafe extern "C" fn origine_api_configure(isolate: *mut c_void, cfg: *const OriginCfg) {
     // SAFETY: the caller guarantees `cfg` is valid for this call.
     let cfg = unsafe { &*cfg };
-    let ceiling = origine_api_core::Ceiling {
-        max_runtimes: cfg.max_runtimes,
-        backends_mask: cfg.backends_mask,
-        default_entries: cfg.default_entries,
-    };
-    let root = (cfg.fs_root_fd >= 0)
-        .then(|| {
-            // SAFETY: the caller guarantees the descriptor is open for the duration of this call.
-            let borrowed = unsafe { std::os::fd::BorrowedFd::borrow_raw(cfg.fs_root_fd) };
-            borrowed.try_clone_to_owned().ok()
-        })
-        .flatten();
-    let fs = host::FsConfig { root, write: cfg.fs_write != 0, asynchronous: cfg.fs_async != 0 };
-    // The network ceiling. Text that does not parse grants nothing (the embedder checks it with
-    // `origine_api_net_rules_check` first, to say why).
-    let text = if cfg.net_rules.is_null() {
-        &[][..]
-    } else {
-        // SAFETY: the caller guarantees `net_rules` points at `net_rules_len` readable bytes for this call.
-        unsafe { std::slice::from_raw_parts(cfg.net_rules, cfg.net_rules_len) }
-    };
-    let net = std::str::from_utf8(text).ok().and_then(|text| origine_api_core::NetRules::parse(text).ok()).unwrap_or_default();
-    with_host(isolate, (), |host| host.configure(ceiling, fs, net));
+    with_host(isolate, (), |host| {
+        for configure in registry::EXTENSIONS.iter().filter_map(|extension| extension.hooks.configure) {
+            configure(host, cfg);
+        }
+    });
 }
 
 /// Checks network rule text: 0 when it parses, else the length of the message written to `message`

@@ -338,7 +338,7 @@ fn dns_resolver(
     }
     let lp = io.0.lp(host)?;
     let io = io.0.runtime;
-    let net = host.net.clone();
+    let net = host.io().net.clone();
     let mut servers = Vec::new();
     let (mut search, mut ndots, mut hosts) = (Vec::new(), None, Hosts::new());
     let (mut wants_tls, mut wants_h2) = (false, false);

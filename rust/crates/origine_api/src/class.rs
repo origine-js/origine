@@ -156,7 +156,7 @@ type Accessor<'s> = (&'static str, Option<v8::Local<'s, v8::FunctionTemplate>>, 
 
 /// The template of `T` in this isolate, made on first use.
 fn template<'s, T: Class>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::FunctionTemplate>, NativeError> {
-    if let Some(global) = host_mut(scope)?.classes.get(&TypeId::of::<T>()).cloned() {
+    if let Some(global) = host_mut(scope)?.core.classes.get(&TypeId::of::<T>()).cloned() {
         return Ok(v8::Local::new(scope, &global));
     }
     let template = v8::FunctionTemplate::builder_raw(construct::<T>).length(0).build(scope);
@@ -206,7 +206,7 @@ fn template<'s, T: Class>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<
         prototype.set_accessor_property(key.into(), getter, setter, v8::PropertyAttribute::DONT_ENUM);
     }
     let global = v8::Global::new(scope, template);
-    host_mut(scope)?.classes.insert(TypeId::of::<T>(), global);
+    host_mut(scope)?.core.classes.insert(TypeId::of::<T>(), global);
     Ok(template)
 }
 

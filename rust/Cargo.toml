@@ -67,6 +67,8 @@ crate-type = ["staticlib"]
 origine_oxc = { workspace = true, optional = true }
 origine_alloc.workspace = true
 origine_api.workspace = true
+origine_api_core.workspace = true
+origine_ext.workspace = true
 origine_repl.workspace = true
 
 [features]

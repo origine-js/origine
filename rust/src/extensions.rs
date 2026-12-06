@@ -5,61 +5,14 @@
 //! name in its extension's `extension!` list (a `#[class]` by its type). `rust/scripts/check-natives.py`
 //! fails when one is missing; the test below fails when a path is duplicated or is not `namespace.name`.
 
-use std::ffi::c_int;
-
+use origine_api::{channel, fs, io, runtime};
 #[cfg(feature = "dns")]
-use crate::dns;
-use origine_ext::abi_gen::{origine_api_ext, origine_api_native};
-use origine_ext::registry;
-use crate::ext::Extension;
-#[cfg(feature = "tls")]
-use crate::tls;
-use crate::{channel, fs, io, runtime};
+use origine_api::dns;
 #[cfg(feature = "http")]
-use crate::http;
-
-/// Hands the list to the registry, once. Zig reads the tables below before it attaches an isolate.
-fn ensure() {
-    origine_ext::registry::install(EXTENSIONS);
-}
-
-/// Number of natives in the registry.
-#[unsafe(no_mangle)]
-pub extern "C" fn origine_api_natives_count() -> usize {
-    ensure();
-    registry::natives_count()
-}
-
-/// Fills `out` with native `index`; returns 0, or -1 when `index` is out of range.
-///
-/// # Safety
-///
-/// `out` must be valid for writing one `origine_api_native`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn origine_api_natives_get(index: usize, out: *mut origine_api_native) -> c_int {
-    ensure();
-    // SAFETY: the caller guarantees `out` is valid for one write.
-    unsafe { registry::natives_get(index, out) }
-}
-
-/// Number of extensions in the registry.
-#[unsafe(no_mangle)]
-pub extern "C" fn origine_api_ext_count() -> usize {
-    ensure();
-    registry::ext_count()
-}
-
-/// Fills `out` with extension `index`; returns 0, or -1 when `index` is out of range.
-///
-/// # Safety
-///
-/// `out` must be valid for writing one `origine_api_ext`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn origine_api_ext_get(index: usize, out: *mut origine_api_ext) -> c_int {
-    ensure();
-    // SAFETY: the caller guarantees `out` is valid for one write.
-    unsafe { registry::ext_get(index, out) }
-}
+use origine_api::http;
+#[cfg(feature = "tls")]
+use origine_api::tls;
+use origine_ext::ext::Extension;
 
 /// Every extension, in the canonical order (= init order).
 pub(crate) static EXTENSIONS: &[&Extension] = &[
@@ -78,6 +31,8 @@ pub(crate) static EXTENSIONS: &[&Extension] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::{origine_api_natives_count, origine_api_natives_get};
+    use origine_ext::abi_gen::origine_api_native;
     use origine_ext::registry::{install, natives};
     use std::collections::HashSet;
     use std::ffi::CStr;

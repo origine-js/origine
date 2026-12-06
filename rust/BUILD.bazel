@@ -22,15 +22,17 @@ extract_cargo_lints(
 # program, src/BUILD.bazel, or by a test), so nothing native is bundled in.
 rust_static_library(
     name = "origine_native",
-    srcs = ["src/lib.rs"],
+    srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     lint_config = ":lints",
     rustc_flags = rust_opt("origine_native"),
-    # Cargo features from //build/bazel/settings (tls/http/dns only forward to origine_api).
+    # Cargo features from //build/bazel/settings (tls/http/dns also forward to origine_api).
     crate_features = cargo_features(),
     deps = [
         "//rust/crates/origine_alloc",
         "//rust/crates/origine_api",
+        "//rust/crates/origine_api_core",
+        "//rust/crates/origine_ext",
         "//rust/crates/origine_repl",
     ] + if_ext("typescript", ["//rust/crates/origine_oxc"]),
     visibility = ["//visibility:public"],

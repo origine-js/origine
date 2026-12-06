@@ -615,7 +615,7 @@ fn configure(host: &mut HostState, cfg: &crate::OriginCfg) {
 }
 
 /// Makes `wake(isolate)` interrupt this host's `wait`.
-pub(crate) fn register_waker(host: &HostState, isolate: usize) {
+pub fn register_waker(host: &HostState, isolate: usize) {
     sys::register_waker(isolate, Arc::clone(&host.runtime().wake_tx));
 }
 

@@ -10,7 +10,6 @@ origine_ext_runtime.workspace = true
 origine_ext_channel.workspace = true
 origine_api_core.workspace = true
 origine_api_macros.workspace = true
-origine_api_fs.workspace = true
 origine_io.workspace = true
 origine_tls = { workspace = true, optional = true }
 origine_transport.workspace = true

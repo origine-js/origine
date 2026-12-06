@@ -17,7 +17,6 @@
 extern crate self as origine_api;
 
 pub mod conn;
-pub mod fs;
 pub mod io;
 pub mod net;
 pub mod sockstream;

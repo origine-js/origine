@@ -15,7 +15,6 @@ rust_library(
     deps = [
         "//lib/v8_zig/rusty_v8:v8",
         "//rust/crates/origine_api_core",
-        "//rust/crates/origine_api_fs",
         "//rust/crates/ext/channel",
         "//rust/crates/ext/runtime",
         "//rust/crates/origine_ext",

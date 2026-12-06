@@ -15,16 +15,16 @@ use origine_api_core::{NativeError, errno};
 use origine_api_fs::{Access, DirListing, Grant, Stat};
 use origine_io::fs::Dir;
 
-use crate::decode::{DirRef, FileRef, Limit};
-use crate::runtime;
-use crate::native;
-use crate::native::{ScopeKey, host_mut};
-use crate::runtime::{Guest, Op, RuntimeGuest};
-use crate::pinned::{self, GuestBuf};
-use crate::{ArrayBufferArg, HostState};
+use origine_ext::decode::{DirRef, FileRef, Limit};
+use origine_ext_runtime as runtime;
+use origine_ext::native;
+use origine_ext::native::{ScopeKey, host_mut};
+use origine_ext_runtime::{Guest, Op, RuntimeGuest};
+use origine_ext_runtime::pinned::{self, GuestBuf};
+use origine_ext::{ArrayBufferArg, HostState, IntoJs};
 use origine_api_core::pin;
-use crate::pinned::{AllocRead, ReadInto, read_result};
-use crate::runtime::RuntimeHost as _;
+use origine_ext_runtime::pinned::{AllocRead, ReadInto, read_result};
+use origine_ext_runtime::RuntimeHost as _;
 
 /// Names `subject` (what the caller passed) on whatever `call` fails with, at call time or when its
 /// future settles. The name is moved in, so a call that succeeds allocates nothing for it.
@@ -42,7 +42,7 @@ where
 }
 
 /// The result of `request`: `{ id }`.
-#[derive(crate::IntoJs)]
+#[derive(origine_ext::IntoJs)]
 pub struct GrantOpened {
     id: u32,
 }
@@ -50,6 +50,36 @@ pub struct GrantOpened {
 /// `native.fsAsync.request(ioId, root, access)`: opens `root` (relative to the embedder's fs root)
 /// as a grant bound to runtime `ioId`. Rejects `BadHandle` (runtime unknown/closed/foreign),
 /// `PermissionDenied` (no async fs configured), `InvalidInput`, or the OS error of opening the root.
+/// A [`Stat`] as the guest sees it: `[kind, size]`. (`IntoJs` and `Stat` are both foreign here, so the impl needs this wrapper.)
+pub struct StatJs(Stat);
+
+impl<'s> IntoJs<'s> for StatJs {
+    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+        let kind = self.0.kind.into_js(scope)?;
+        let size = self.0.size.into_js(scope)?;
+        Ok(v8::Array::new_with_elements(scope, &[kind, size]).into())
+    }
+}
+
+/// A [`DirListing`] as the guest sees it: flat `[name0, kind0, name1, kind1, ...]`.
+pub struct DirListingJs(DirListing);
+
+impl<'s> IntoJs<'s> for DirListingJs {
+    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+        let mut elements = Vec::with_capacity(self.0.0.len() * 2);
+        for (name, kind) in self.0.0 {
+            elements.push(name.into_js(scope)?);
+            elements.push(kind.into_js(scope)?);
+        }
+        Ok(v8::Array::new_with_elements(scope, &elements).into())
+    }
+}
+
+/// `future`'s success through `wrap`.
+async fn mapped<T, U>(future: impl Future<Output = Result<T, NativeError>>, wrap: fn(T) -> U) -> Result<U, NativeError> {
+    future.await.map(wrap)
+}
+
 #[runtime::promise]
 #[native(side_effect = "any", path = "fsAsync.request")]
 fn fs_async_request<'s>(
@@ -114,10 +144,10 @@ fn fs_async_stat(
     key: ScopeKey,
     dir: DirRef,
     path: String,
-) -> Result<Op<'static, impl Future<Output = Result<Stat, NativeError>> + use<>>, NativeError> {
+) -> Result<Op<'static, impl Future<Output = Result<StatJs, NativeError>> + use<>>, NativeError> {
     let (g, runtime) = host.grant(key, dir.fs)?;
     let call = g.stat(dir.id, &path);
-    Ok(Op::new(runtime, named(path, call)?))
+    Ok(Op::new(runtime, mapped(named(path, call)?, StatJs)))
 }
 
 #[runtime::promise]
@@ -127,10 +157,10 @@ fn fs_async_symlink_stat(
     key: ScopeKey,
     dir: DirRef,
     path: String,
-) -> Result<Op<'static, impl Future<Output = Result<Stat, NativeError>> + use<>>, NativeError> {
+) -> Result<Op<'static, impl Future<Output = Result<StatJs, NativeError>> + use<>>, NativeError> {
     let (g, runtime) = host.grant(key, dir.fs)?;
     let call = g.symlink_stat(dir.id, &path);
-    Ok(Op::new(runtime, named(path, call)?))
+    Ok(Op::new(runtime, mapped(named(path, call)?, StatJs)))
 }
 
 #[runtime::promise]
@@ -165,9 +195,9 @@ fn fs_async_read_dir(
     host: &mut HostState,
     key: ScopeKey,
     dir: DirRef,
-) -> Result<Op<'static, impl Future<Output = Result<DirListing, NativeError>> + use<>>, NativeError> {
+) -> Result<Op<'static, impl Future<Output = Result<DirListingJs, NativeError>> + use<>>, NativeError> {
     let (g, runtime) = host.grant(key, dir.fs)?;
-    Ok(Op::new(runtime, g.read_dir(dir.id)?))
+    Ok(Op::new(runtime, mapped(g.read_dir(dir.id)?, DirListingJs)))
 }
 
 #[runtime::promise]
@@ -293,9 +323,9 @@ fn fs_async_file_stat(
     host: &mut HostState,
     key: ScopeKey,
     file: FileRef,
-) -> Result<Op<'static, impl Future<Output = Result<Stat, NativeError>> + use<>>, NativeError> {
+) -> Result<Op<'static, impl Future<Output = Result<StatJs, NativeError>> + use<>>, NativeError> {
     let (g, runtime) = host.grant(key, file.fs)?;
-    Ok(Op::new(runtime, g.file_stat(file.id)?))
+    Ok(Op::new(runtime, mapped(g.file_stat(file.id)?, StatJs)))
 }
 
 #[runtime::promise]
@@ -640,7 +670,7 @@ fn state_new() -> Box<dyn Any> {
 }
 
 /// The fs root and what may be done under it.
-fn configure(host: &mut HostState, cfg: &crate::OriginCfg) {
+fn configure(host: &mut HostState, cfg: &origine_ext::OriginCfg) {
     let root = (cfg.fs_root_fd >= 0)
         .then(|| {
             // SAFETY: the caller of `origine_api_configure` guarantees the descriptor is open for the duration of the call.
@@ -655,7 +685,7 @@ fn shutdown(host: &mut HostState) {
     host.fs_mut().grants.clear();
 }
 
-crate::extension! {
+origine_ext::extension! {
     name: "fs",
     natives: [
         fs_async_request,

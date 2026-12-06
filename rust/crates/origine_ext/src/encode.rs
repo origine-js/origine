@@ -125,24 +125,3 @@ pub fn freeze<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Ob
     object.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
     Ok(object.into())
 }
-
-impl<'s> IntoJs<'s> for origine_api_fs::Stat {
-    /// `[kind, size]`.
-    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-        let kind = self.kind.into_js(scope)?;
-        let size = self.size.into_js(scope)?;
-        Ok(v8::Array::new_with_elements(scope, &[kind, size]).into())
-    }
-}
-
-impl<'s> IntoJs<'s> for origine_api_fs::DirListing {
-    /// Flat `[name0, kind0, name1, kind1, ...]`.
-    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-        let mut elements = Vec::with_capacity(self.0.len() * 2);
-        for (name, kind) in self.0 {
-            elements.push(name.into_js(scope)?);
-            elements.push(kind.into_js(scope)?);
-        }
-        Ok(v8::Array::new_with_elements(scope, &elements).into())
-    }
-}

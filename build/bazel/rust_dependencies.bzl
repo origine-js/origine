@@ -30,6 +30,7 @@ _DEPS = {
     "origine_ext_runtime": {},
     "origine_ext_channel": {},
     "origine_ext_dns": {},
+    "origine_ext_fs": {},
     "origine_ext_http": {},
     "origine_ext_tls": {},
     "origine_gen": {
@@ -124,6 +125,7 @@ _FEATURES = {
     "origine_ext_runtime": [],
     "origine_ext_channel": [],
     "origine_ext_dns": [],
+    "origine_ext_fs": [],
     "origine_ext_http": [],
     "origine_ext_tls": [],
     "origine_gen": [],

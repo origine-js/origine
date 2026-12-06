@@ -1,0 +1,33 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//build/bazel:opt.bzl", "rust_opt")
+load("//build/bazel:rust_dependencies.bzl", "registry_deps")
+
+# `api.fs`: sandboxed file access over origine_api_fs (K2: it does not depend on the io extension).
+rust_library(
+    name = "fs",
+    lint_config = "//rust:lints",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "origine_ext_fs",
+    crate_root = "src/lib.rs",
+    rustc_flags = rust_opt("origine_ext_fs"),
+    deps = [
+        "//lib/v8_zig/rusty_v8:v8",
+        "//rust/crates/ext/runtime",
+        "//rust/crates/origine_api_core",
+        "//rust/crates/origine_api_fs",
+        "//rust/crates/origine_ext",
+        "//rust/crates/origine_io",
+    ] + registry_deps("origine_ext_fs"),
+    proc_macro_deps = ["//rust/crates/origine_api_macros"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+# Lint-only, as for origine_ext.
+rust_test(
+    name = "fs_test",
+    lint_config = "//rust:lints",
+    crate = ":fs",
+    tags = ["manual"],
+)

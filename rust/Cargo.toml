@@ -40,6 +40,7 @@ origine_ext = { path = "crates/origine_ext" }
 origine_ext_runtime = { path = "crates/ext/runtime" }
 origine_ext_channel = { path = "crates/ext/channel" }
 origine_ext_dns = { path = "crates/ext/dns" }
+origine_ext_fs = { path = "crates/ext/fs" }
 origine_ext_http = { path = "crates/ext/http" }
 origine_ext_tls = { path = "crates/ext/tls" }
 origine_api_macros = { path = "crates/origine_api_macros" }
@@ -76,6 +77,7 @@ origine_api_core.workspace = true
 origine_ext.workspace = true
 origine_ext_runtime.workspace = true
 origine_ext_channel.workspace = true
+origine_ext_fs.workspace = true
 origine_ext_dns = { workspace = true, optional = true }
 origine_ext_http = { workspace = true, optional = true }
 origine_ext_tls = { workspace = true, optional = true }
@@ -121,6 +123,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.origine_ext_dns]
+opt-level = 3
+
+[profile.release.package.origine_ext_fs]
 opt-level = 3
 
 [profile.release.package.origine_ext_http]

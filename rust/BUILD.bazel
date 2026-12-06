@@ -31,6 +31,7 @@ rust_static_library(
     deps = [
         "//rust/crates/origine_alloc",
         "//rust/crates/ext/channel",
+        "//rust/crates/ext/fs",
         "//rust/crates/ext/runtime",
         "//rust/crates/origine_api",
         "//rust/crates/origine_api_core",

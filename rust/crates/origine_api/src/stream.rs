@@ -15,7 +15,7 @@ use origine_api_core::{ArgError, NativeError, errno};
 
 use crate::conn::{Busy, Conn, Front, Kind};
 use crate::decode::ArrayBufferArg;
-use crate::fs::{AllocRead, ReadInto};
+use crate::pinned::{AllocRead, ReadInto};
 use crate::native::{host_mut, host_ref};
 use crate::runtime::Op;
 use crate::net::SockAddr;
@@ -73,7 +73,7 @@ fn shaped<'s, T: class::Class>(
 fn make_pull<'s>(scope: &mut v8::PinScope<'s, '_>, conn: Rc<Conn>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     #[cfg(feature = "tls")]
     if conn.socket()?.is_tls() {
-        return shaped(scope, crate::tls::PullTlsStream(Front::new(Rc::clone(&conn))), &conn);
+        return shaped(scope, crate::tls_stream::PullTlsStream(Front::new(Rc::clone(&conn))), &conn);
     }
     shaped(scope, PullTcpStream(Front::new(Rc::clone(&conn))), &conn)
 }
@@ -82,7 +82,7 @@ fn make_pull<'s>(scope: &mut v8::PinScope<'s, '_>, conn: Rc<Conn>) -> Result<v8:
 fn make_event<'s>(scope: &mut v8::PinScope<'s, '_>, conn: Rc<Conn>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     #[cfg(feature = "tls")]
     if conn.socket()?.is_tls() {
-        return shaped(scope, crate::tls::EventTlsStream(Front::new(Rc::clone(&conn))), &conn);
+        return shaped(scope, crate::tls_stream::EventTlsStream(Front::new(Rc::clone(&conn))), &conn);
     }
     shaped(scope, EventTcpStream(Front::new(Rc::clone(&conn))), &conn)
 }

@@ -47,6 +47,7 @@ use origine_api_core::{NativeError, errno};
 use origine_io::{IoBuf, IoBufMut, RawRegion};
 
 use crate::decode::ArrayBufferArg;
+use crate::encode::IntoJs;
 
 /// The owner of a pinned [`RawRegion`]: keeps the V8 store alive and gives it back for
 /// re-wrapping into a new `ArrayBuffer` on the isolate thread.
@@ -274,3 +275,77 @@ pub fn carve(slab: &v8::SharedRef<v8::BackingStore>, offset: usize, len: usize) 
     let store = unsafe { v8::ArrayBuffer::new_backing_store_from_ptr(start.as_ptr().cast(), len, release_slab, keep.cast()) };
     Ok(store.make_shared())
 }
+
+// ---- zero-copy read results (docs/redesign/impl/01-extensions.md E3) ---------------------------
+
+/// The resolution of `fileReadInto` / `filePreadInto` before the glue wraps it: `{ bytes, buffer }`.
+pub enum ReadInto {
+    /// The guest buffer was pinned: `buffer` is a NEW `ArrayBuffer` over the same store (the
+    /// guest's original `ArrayBuffer` stays detached).
+    Pinned { bytes: usize, store: v8::SharedRef<v8::BackingStore> },
+    /// An empty buffer, which needs no pin: the [`native::Wrap`] resolves
+    /// `{ bytes: 0, buffer: <that buffer> }`. Encoded as the bare count until then.
+    Copied { bytes: usize },
+}
+
+impl<'s> IntoJs<'s> for ReadInto {
+    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+        match self {
+            ReadInto::Pinned { bytes, store } => {
+                // Re-attaches the store the guest's buffer was detached from (see `pinned`).
+                let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
+                read_result(scope, bytes, buffer.into())
+            }
+            ReadInto::Copied { bytes } => bytes.into_js(scope),
+        }
+    }
+}
+
+pub fn read_result<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    bytes: usize,
+    buffer: v8::Local<'s, v8::ArrayBufferBase>,
+) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+    let object = crate::encode::new_object(scope);
+    crate::encode::set(scope, object, "bytes", bytes)?;
+    crate::encode::set(scope, object, "buffer", buffer)?;
+    Ok(object.into())
+}
+
+/// The resolution of `fileReadAlloc` / `filePreadAlloc`: a `Uint8Array` of the bytes read.
+pub struct AllocRead {
+    bytes: usize,
+    /// The store the read filled (`None` for a zero-length read).
+    store: Option<v8::SharedRef<v8::BackingStore>>,
+}
+
+impl AllocRead {
+    pub fn new(bytes: usize, store: Option<v8::SharedRef<v8::BackingStore>>) -> AllocRead {
+        AllocRead { bytes, store }
+    }
+}
+
+impl<'s> IntoJs<'s> for AllocRead {
+    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+        let buffer = match &self.store {
+            Some(store) if pin::should_compact(self.bytes, store.byte_length()) => compact(scope, store, self.bytes),
+            Some(store) => v8::ArrayBuffer::with_backing_store(scope, store),
+            None => v8::ArrayBuffer::new(scope, 0),
+        };
+        v8::Uint8Array::new(scope, buffer, 0, self.bytes).map(Into::into).ok_or_else(|| NativeError::range_error("buffer too large"))
+    }
+}
+
+/// A new `ArrayBuffer` holding the first `bytes` bytes of `store` (the rest of a short read is
+/// dropped with the store).
+fn compact<'s>(scope: &mut v8::PinScope<'s, '_>, store: &v8::SharedRef<v8::BackingStore>, bytes: usize) -> v8::Local<'s, v8::ArrayBuffer> {
+    let buffer = v8::ArrayBuffer::new(scope, bytes);
+    if let (Some(dst), Some(src)) = (buffer.data().filter(|_| bytes > 0), store.data()) {
+        // SAFETY: `bytes <= store.byte_length() / 2` (see `should_compact`), so `src` has `bytes`
+        // readable bytes, all initialized by the completed read or zeroed by V8; `dst` is the
+        // fresh buffer's `bytes` writable bytes. They are separate allocations.
+        unsafe { std::ptr::copy_nonoverlapping(src.as_ptr().cast::<u8>(), dst.as_ptr().cast::<u8>(), bytes) };
+    }
+    buffer
+}
+

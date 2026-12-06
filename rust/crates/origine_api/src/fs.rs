@@ -21,8 +21,9 @@ use crate::native;
 use crate::native::{ScopeKey, host_mut};
 use crate::runtime::{Guest, Op, RuntimeGuest};
 use crate::pinned::{self, GuestBuf};
-use crate::{ArrayBufferArg, HostState, IntoJs};
+use crate::{ArrayBufferArg, HostState};
 use origine_api_core::pin;
+use crate::pinned::{AllocRead, ReadInto, read_result};
 use crate::runtime::RuntimeHost as _;
 
 /// Names `subject` (what the caller passed) on whatever `call` fails with, at call time or when its
@@ -399,77 +400,6 @@ fn fs_async_file_pread<'s>(
 
 // ---- zero-copy reads -------------------------------------------------------------------------
 
-/// The resolution of `fileReadInto` / `filePreadInto` before the glue wraps it: `{ bytes, buffer }`.
-pub enum ReadInto {
-    /// The guest buffer was pinned: `buffer` is a NEW `ArrayBuffer` over the same store (the
-    /// guest's original `ArrayBuffer` stays detached).
-    Pinned { bytes: usize, store: v8::SharedRef<v8::BackingStore> },
-    /// An empty buffer, which needs no pin: the [`native::Wrap`] resolves
-    /// `{ bytes: 0, buffer: <that buffer> }`. Encoded as the bare count until then.
-    Copied { bytes: usize },
-}
-
-impl<'s> IntoJs<'s> for ReadInto {
-    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-        match self {
-            ReadInto::Pinned { bytes, store } => {
-                // Re-attaches the store the guest's buffer was detached from (see `pinned`).
-                let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
-                read_result(scope, bytes, buffer.into())
-            }
-            ReadInto::Copied { bytes } => bytes.into_js(scope),
-        }
-    }
-}
-
-fn read_result<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    bytes: usize,
-    buffer: v8::Local<'s, v8::ArrayBufferBase>,
-) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-    let object = crate::encode::new_object(scope);
-    crate::encode::set(scope, object, "bytes", bytes)?;
-    crate::encode::set(scope, object, "buffer", buffer)?;
-    Ok(object.into())
-}
-
-/// The resolution of `fileReadAlloc` / `filePreadAlloc`: a `Uint8Array` of the bytes read.
-pub struct AllocRead {
-    bytes: usize,
-    /// The store the read filled (`None` for a zero-length read).
-    store: Option<v8::SharedRef<v8::BackingStore>>,
-}
-
-impl AllocRead {
-    pub(crate) fn new(bytes: usize, store: Option<v8::SharedRef<v8::BackingStore>>) -> AllocRead {
-        AllocRead { bytes, store }
-    }
-}
-
-impl<'s> IntoJs<'s> for AllocRead {
-    fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-        let buffer = match &self.store {
-            Some(store) if pin::should_compact(self.bytes, store.byte_length()) => compact(scope, store, self.bytes),
-            Some(store) => v8::ArrayBuffer::with_backing_store(scope, store),
-            None => v8::ArrayBuffer::new(scope, 0),
-        };
-        v8::Uint8Array::new(scope, buffer, 0, self.bytes).map(Into::into).ok_or_else(|| NativeError::range_error("buffer too large"))
-    }
-}
-
-/// A new `ArrayBuffer` holding the first `bytes` bytes of `store` (the rest of a short read is
-/// dropped with the store).
-fn compact<'s>(scope: &mut v8::PinScope<'s, '_>, store: &v8::SharedRef<v8::BackingStore>, bytes: usize) -> v8::Local<'s, v8::ArrayBuffer> {
-    let buffer = v8::ArrayBuffer::new(scope, bytes);
-    if let (Some(dst), Some(src)) = (buffer.data().filter(|_| bytes > 0), store.data()) {
-        // SAFETY: `bytes <= store.byte_length() / 2` (see `should_compact`), so `src` has `bytes`
-        // readable bytes, all initialized by the completed read or zeroed by V8; `dst` is the
-        // fresh buffer's `bytes` writable bytes. They are separate allocations.
-        unsafe { std::ptr::copy_nonoverlapping(src.as_ptr().cast::<u8>(), dst.as_ptr().cast::<u8>(), bytes) };
-    }
-    buffer
-}
-
 /// Starts a read into the guest buffer `buffer` (`offset` `None` = the file position).
 fn read_into<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -565,7 +495,7 @@ fn read_alloc(
     let started = g.file_read_into_with(file.id, offset, Box::new(|| pinned::alloc_for_read(isolate, len)))?;
     Ok(Op::new(runtime, async move {
         let (bytes, buf) = started.await?;
-        Ok(AllocRead { bytes, store: buf.into_store() })
+        Ok(AllocRead::new(bytes, buf.into_store()))
     }))
 }
 

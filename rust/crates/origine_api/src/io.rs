@@ -569,9 +569,9 @@ crate::extension! {
         crate::udp::PullUdpSocket,
         crate::udp::EventUdpSocket,
         crate::udp::DatagramEvent,
-        #[cfg(feature = "tls")] crate::tls::TlsStreamUnshaped,
-        #[cfg(feature = "tls")] crate::tls::PullTlsStream,
-        #[cfg(feature = "tls")] crate::tls::EventTlsStream,
+        #[cfg(feature = "tls")] crate::tls_stream::TlsStreamUnshaped,
+        #[cfg(feature = "tls")] crate::tls_stream::PullTlsStream,
+        #[cfg(feature = "tls")] crate::tls_stream::EventTlsStream,
     ],
     hooks: {
         state_new: state_new,

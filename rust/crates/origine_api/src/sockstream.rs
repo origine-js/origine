@@ -96,7 +96,7 @@ pub(crate) fn native_front<'s>(isolate: &mut v8::Isolate, value: v8::Local<'s, v
     }
     #[cfg(feature = "tls")]
     {
-        use crate::tls::{EventTlsStream, PullTlsStream, TlsStreamUnshaped};
+        use crate::tls_stream::{EventTlsStream, PullTlsStream, TlsStreamUnshaped};
         if let Some(stream) = gc::unwrap_ref::<TlsStreamUnshaped>(isolate, value) {
             return Some(&stream.0);
         }

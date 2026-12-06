@@ -38,6 +38,8 @@ mod stream;
 mod sub;
 #[cfg(feature = "tls")]
 mod tls;
+#[cfg(feature = "tls")]
+mod tls_stream;
 mod udp;
 
 // The support crate: `#[native]`'s runtime, the Host state, the extension table and the conversions. Re-exported

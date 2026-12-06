@@ -1,6 +1,6 @@
 # `origine:@std/io`
 
-Source: [std/io.js](../std/io.js). Zig-style `std.Io` vocabulary. Everything exported is
+Source: [std/io.js](../../ext/fs/std/io.js). Zig-style `std.Io` vocabulary. Everything exported is
 pure data or code: **holding a `Dir` or `File` confers no authority**. The fs object behind
 the `io` you pass does the work and checks the grant.
 

@@ -7,11 +7,11 @@
 const std = @import("std");
 const v8 = @import("@v8");
 const eu = @import("@util");
-const binding = @import("binding.zig");
+const binding = @import("../../api/binding.zig");
 const func = binding.func;
 const Call = binding.Call;
-const sys = @import("../managed/sys.zig");
-const host_mod = @import("host.zig");
+const sys = @import("../../managed/sys.zig");
+const host_mod = @import("../../api/host.zig");
 const Host = host_mod.Host;
 const ScopeState = host_mod.ScopeState;
 

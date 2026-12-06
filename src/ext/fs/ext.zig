@@ -6,9 +6,9 @@ const func = binding.func;
 const host_api = @import("../../api/host.zig");
 const ScopeState = host_api.ScopeState;
 const Host = host_api.Host;
-const fs_api = @import("../../api/fs.zig");
-const std_fs = @import("../../api/std/fs.zig");
-const std_io = @import("../../api/std/io.zig");
+const fs_api = @import("fs.zig");
+const std_fs = @import("std/fs.zig");
+const std_io = @import("std/io.zig");
 
 const std_modules = std_fs.modules() ++ std_io.modules();
 

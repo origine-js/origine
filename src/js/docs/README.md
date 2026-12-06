@@ -8,8 +8,8 @@ sits one directory up.
 | Module | Source | Doc | What it is |
 | --- | --- | --- | --- |
 | `origine:@std/errno` | generated from `Errno` in [errno.zig](../../api/errno.zig) | [errno.md](errno.md) | `ERRNO` table of error codes |
-| `origine:@std/io` | [std/io.js](../std/io.js) | [io.md](io.md) | Zig-style `Dir`/`File`, `IoError`, `Limit`, `FileKind`, `ops` |
-| `origine:@std/fs` | [std/fs.js](../std/fs.js) | [fs.md](fs.md) | Rust `std::fs`-style API over an `io` |
+| `origine:@std/io` | [std/io.js](../../ext/fs/std/io.js) | [io.md](io.md) | Zig-style `Dir`/`File`, `IoError`, `Limit`, `FileKind`, `ops` |
+| `origine:@std/fs` | [std/fs.js](../../ext/fs/std/fs.js) | [fs.md](fs.md) | Rust `std::fs`-style API over an `io` |
 | `origine:@std/quansync` | [std/quansync.js](../std/quansync.js) | [quansync.md](quansync.md) | write once, run sync or async |
 | `origine:@std/text` | [std/text.js](../std/text.js) | [text.md](text.md) | `encodeUtf8` / `decodeUtf8` / `tryDecodeUtf8` |
 | `origine:@std/data` | [std/data.js](../std/data.js) | [data.md](data.md) | `snapshot` (copy plain data) / `deepFreeze` (freeze a graph in place) |

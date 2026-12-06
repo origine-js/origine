@@ -28,6 +28,7 @@ exports_of() { rg -o '^export (const|function|class|async function) (\w+)' -r '$
 for pair in errors:errors io:io fs:fs text:text data:data quansync:quansync errno:errno; do
     mod=${pair%%:*} decl=${pair##*:}
     src=$js/std/$mod.js
+    [ -f "$src" ] || src=$ext/fs/std/$mod.js
     [ -f "$src" ] || continue
     # shellcheck disable=SC2046
     missing "origine:@std/$mod export" "$here/std/$decl.d.ts" $(exports_of "$src")
@@ -45,11 +46,11 @@ done
 # Dir / File methods and the `ops` object.
 methods() { awk -v cls="$2" '$0 ~ "^class "cls" " {on=1; next} on && /^}/ {exit} on' "$1" | rg -o '^  ([a-zA-Z]\w*)\(' -r '$1' | rg -v '^constructor$'; }
 # shellcheck disable=SC2046
-missing "Dir method" "$here/std/io.d.ts" $(methods "$js/std/io.js" DirImpl)
+missing "Dir method" "$here/std/io.d.ts" $(methods "$ext/fs/std/io.js" DirImpl)
 # shellcheck disable=SC2046
-missing "File method" "$here/std/io.d.ts" $(methods "$js/std/io.js" FileImpl)
+missing "File method" "$here/std/io.d.ts" $(methods "$ext/fs/std/io.js" FileImpl)
 # shellcheck disable=SC2046
-missing "ops key" "$here/std/io.d.ts" $(awk '/^export const ops = freeze\(\{/ {on=1; next} on && /^\}\);/ {exit} on' "$js/std/io.js" | rg -o '^  (\w+)' -r '$1')
+missing "ops key" "$here/std/io.d.ts" $(awk '/^export const ops = freeze\(\{/ {on=1; next} on && /^\}\);/ {exit} on' "$ext/fs/std/io.js" | rg -o '^  (\w+)' -r '$1')
 
 # The operation names of the fs grants.
 # shellcheck disable=SC2046

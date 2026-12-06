@@ -9,7 +9,7 @@ use origine_api::{fs, io};
 use origine_ext_channel as channel;
 use origine_ext_runtime as runtime;
 #[cfg(feature = "dns")]
-use origine_api::dns;
+use origine_ext_dns as dns;
 #[cfg(feature = "http")]
 use origine_api::http;
 #[cfg(feature = "tls")]

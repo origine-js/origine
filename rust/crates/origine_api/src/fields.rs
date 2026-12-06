@@ -25,19 +25,19 @@ impl<'s> FromJs<'s> for Pair {
 }
 
 /// An ordered list of header fields (`api.http.fields`).
-pub(crate) struct HeaderList {
+pub struct HeaderList {
     list: RefCell<FieldList>,
     sealed: bool,
 }
 
 impl HeaderList {
     /// A sealed list of fields a session received.
-    pub(crate) fn received(list: FieldList) -> HeaderList {
+    pub fn received(list: FieldList) -> HeaderList {
         HeaderList { list: RefCell::new(list), sealed: true }
     }
 
     /// A copy of the fields.
-    pub(crate) fn fields(&self) -> FieldList {
+    pub fn fields(&self) -> FieldList {
         self.list.borrow().clone()
     }
 }

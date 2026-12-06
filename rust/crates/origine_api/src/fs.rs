@@ -527,27 +527,27 @@ fn fs_async_file_pread_alloc(
 }
 
 /// What the embedder configured (`origine_api_configure`).
-pub(crate) struct FsConfig {
+pub struct FsConfig {
     pub root: Option<OwnedFd>,
     pub write: bool,
     pub asynchronous: bool,
 }
 
 /// A grant, the scope that owns it and the runtime it is bound to.
-pub(crate) struct GrantRecord {
+pub struct GrantRecord {
     grant: Rc<Grant>,
     owner: ScopeKey,
     runtime: u32,
 }
 
 /// The fs extension's state of one Host.
-pub(crate) struct FsState {
+pub struct FsState {
     config: FsConfig,
     grants: BTreeMap<u32, Rc<GrantRecord>>,
     next_grant: u32,
 }
 
-pub(crate) trait FsHost {
+pub trait FsHost {
     /// The fs extension's state.
     fn fs(&self) -> &FsState;
     /// The fs extension's state, mutably.

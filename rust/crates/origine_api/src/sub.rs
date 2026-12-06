@@ -47,7 +47,7 @@ use crate::io::IoHost as _;
 use crate::runtime::RuntimeHost as _;
 
 /// Bytes offered to one receive (the most a `data` event carries).
-pub(crate) const CHUNK: usize = 16 * 1024;
+pub const CHUNK: usize = 16 * 1024;
 /// Bytes of one slab that chunks are carved from.
 const SLAB: usize = 4 * CHUNK;
 /// Chunks start at multiples of this inside a slab.
@@ -61,7 +61,7 @@ const DATAGRAM: usize = 65535;
 
 /// The events a guest registers for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Ev {
+pub enum Ev {
     Data,
     End,
     Error,
@@ -125,7 +125,7 @@ impl Pause {
     }
 }
 
-pub(crate) enum EventKind {
+pub enum EventKind {
     /// `n` bytes at `offset` of `slab`.
     Data {
         slab: v8::SharedRef<v8::BackingStore>,
@@ -145,13 +145,13 @@ pub(crate) enum EventKind {
     Closed,
 }
 
-pub(crate) struct Event {
+pub struct Event {
     hub: u32,
     kind: EventKind,
 }
 
 /// All hubs' events, in the order they happened.
-pub(crate) type Events = Rc<RefCell<VecDeque<Event>>>;
+pub type Events = Rc<RefCell<VecDeque<Event>>>;
 
 /// A one-waiter wake-up cell.
 #[derive(Default)]
@@ -171,20 +171,20 @@ impl Signal {
 
 /// Per-runtime counters: what keeps the runtime "busy" and what only listens.
 #[derive(Default)]
-pub(crate) struct Idle {
+pub struct Idle {
     /// Flowing hubs that have not delivered `close` yet (what `io.run` waits for).
     live: Cell<usize>,
     /// The pending `io.run` calls.
     waiters: RefCell<Vec<Waker>>,
     /// Live pump tasks (excluded from the host's live count).
-    pub(crate) pumps: Cell<usize>,
+    pub pumps: Cell<usize>,
     /// Pump ops in flight (excluded from the host's live count).
-    pub(crate) recving: Cell<usize>,
+    pub recving: Cell<usize>,
 }
 
 impl Idle {
     /// Resolves once no flowing hub is left.
-    pub(crate) async fn run(self: Rc<Idle>) -> Result<(), NativeError> {
+    pub async fn run(self: Rc<Idle>) -> Result<(), NativeError> {
         poll_fn(move |cx| {
             if self.live.get() == 0 {
                 return Poll::Ready(Ok(()));
@@ -224,11 +224,11 @@ impl Drop for Count<'_> {
 
 /// The event side of a conn that lives with the conn (no V8 in it).
 #[derive(Default)]
-pub(crate) struct Flow {
+pub struct Flow {
     /// The hub, once something was registered.
-    pub(crate) hub: Cell<Option<u32>>,
+    pub hub: Cell<Option<u32>>,
     /// The pump was started.
-    pub(crate) started: Cell<bool>,
+    pub started: Cell<bool>,
     /// The pump counts in `Idle::live` until `close` is delivered.
     counted: Cell<bool>,
     /// Handlers of the flowing event, and why the conn is paused.
@@ -244,13 +244,13 @@ pub(crate) struct Flow {
     space: Signal,
     stopped: Cell<bool>,
     /// The guest closed the conn: a pause no longer holds its events back (its `close` goes through).
-    pub(crate) released: Cell<bool>,
+    pub released: Cell<bool>,
     /// The tasks of the conn (pumps, the writer), aborted when it closes.
-    pub(crate) aborts: RefCell<Vec<AbortHandle>>,
+    pub aborts: RefCell<Vec<AbortHandle>>,
 }
 
 impl Flow {
-    pub(crate) fn push(&self, io: &IoCore, hub: u32, kind: EventKind) {
+    pub fn push(&self, io: &IoCore, hub: u32, kind: EventKind) {
         if matches!(kind, EventKind::Data { .. } | EventKind::Accept { .. } | EventKind::Datagram { .. }) {
             self.queued.set(self.queued.get() + 1);
         }
@@ -258,7 +258,7 @@ impl Flow {
     }
 
     /// Stops the tasks (the conn closed).
-    pub(crate) fn stop(&self) {
+    pub fn stop(&self) {
         self.stopped.set(true);
         let aborts = std::mem::take(&mut *self.aborts.borrow_mut());
         for handle in aborts {
@@ -269,7 +269,7 @@ impl Flow {
     }
 
     /// Whether the conn holds its events back: after `pause()`, or while no handler of the flowing event listens.
-    pub(crate) fn paused(&self) -> bool {
+    pub fn paused(&self) -> bool {
         self.user_paused.get() || self.flowing.get() == 0
     }
 
@@ -305,7 +305,7 @@ struct Handler {
 
 /// The V8 side of a conn's events: kept in the Host (`HostState::hubs`), dropped when its `close` is delivered or
 /// its runtime closes.
-pub(crate) struct Hub {
+pub struct Hub {
     conn: Rc<Conn>,
     context: v8::Global<v8::Context>,
     /// The `DataEvent` of a stream, reused for every chunk.
@@ -336,7 +336,7 @@ impl Hub {
         }
     }
 
-    pub(crate) fn runtime(&self) -> u32 {
+    pub fn runtime(&self) -> u32 {
         self.conn.io.runtime
     }
 }
@@ -397,7 +397,7 @@ fn ensure_hub(scope: &mut v8::PinScope<'_, '_>, conn: &Rc<Conn>) -> Result<u32, 
 }
 
 /// `register(event, handler)` of an event-mode object: see the module docs. Returns the `Registration`.
-pub(crate) fn register<'s>(
+pub fn register<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     conn: &Rc<Conn>,
     event: &str,
@@ -425,7 +425,7 @@ pub(crate) fn register<'s>(
 }
 
 /// Removes a handler; `true` if it was registered. Without a flowing handler the conn pauses itself.
-pub(crate) fn unregister(host: &mut HostState, conn: &Rc<Conn>, id: u32, entry: u64, flows: bool) -> bool {
+pub fn unregister(host: &mut HostState, conn: &Rc<Conn>, id: u32, entry: u64, flows: bool) -> bool {
     let Some(hub) = host.io_mut().hubs.get_mut(&id) else { return false };
     let before = hub.handlers.len();
     hub.handlers.retain(|handler| handler.entry != entry);
@@ -441,7 +441,7 @@ pub(crate) fn unregister(host: &mut HostState, conn: &Rc<Conn>, id: u32, entry: 
 }
 
 /// `pause()` / `resume()`.
-pub(crate) fn set_paused(scope: &mut v8::PinScope<'_, '_>, conn: &Rc<Conn>, paused: bool) -> Result<(), NativeError> {
+pub fn set_paused(scope: &mut v8::PinScope<'_, '_>, conn: &Rc<Conn>, paused: bool) -> Result<(), NativeError> {
     conn.flow.user_paused.set(paused);
     if paused {
         ensure_hub(scope, conn)?;
@@ -451,7 +451,7 @@ pub(crate) fn set_paused(scope: &mut v8::PinScope<'_, '_>, conn: &Rc<Conn>, paus
 }
 
 /// Leaves event mode: refused once the pump started (what it read belongs to the events). Drops the hub.
-pub(crate) fn unsubscribe(host: &mut HostState, conn: &Conn) -> Result<(), NativeError> {
+pub fn unsubscribe(host: &mut HostState, conn: &Conn) -> Result<(), NativeError> {
     if conn.flow.started.get() {
         return Err(NativeError::Errno(errno::UNSUPPORTED));
     }
@@ -571,7 +571,7 @@ async fn read_pump(socket: Rc<Socket>, lp: Rc<Loop>, conn: Rc<Conn>) {
 
 /// Accepts the next connection of `listener`: `None` once it is closed, `Err` when `accept(2)` failed, `Ok(None)`
 /// for a connection that could not be set up (it is closed; the listener keeps going).
-pub(crate) async fn accept_one(listener: &Socket, lp: &Loop) -> Option<Result<Option<TcpStream>, NativeError>> {
+pub async fn accept_one(listener: &Socket, lp: &Loop) -> Option<Result<Option<TcpStream>, NativeError>> {
     use std::future::Future;
     let mut accepting = std::pin::pin!(lp.accept(listener.fd(), ADDR_CAP));
     let accepted = poll_fn(|cx| {
@@ -624,7 +624,7 @@ async fn accept_pump(listener: Rc<Socket>, lp: Rc<Loop>, conn: Rc<Conn>) {
 }
 
 /// Waits for a datagram on `socket` and takes it: its bytes (at most `len`) and its source.
-pub(crate) async fn recv_from(socket: &Socket, lp: &Loop, len: usize) -> Result<(Vec<u8>, SocketAddr), NativeError> {
+pub async fn recv_from(socket: &Socket, lp: &Loop, len: usize) -> Result<(Vec<u8>, SocketAddr), NativeError> {
     let udp = socket.udp().ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
     loop {
         let mut data = vec![0u8; len.max(1)];
@@ -651,7 +651,7 @@ pub(crate) async fn recv_from(socket: &Socket, lp: &Loop, len: usize) -> Result<
 }
 
 /// Sends one datagram (to `to`, or to the connected peer), waiting while the kernel has no room.
-pub(crate) async fn send_to(socket: &UdpSocket, lp: &Loop, data: &[u8], to: Option<SocketAddr>) -> Result<usize, NativeError> {
+pub async fn send_to(socket: &UdpSocket, lp: &Loop, data: &[u8], to: Option<SocketAddr>) -> Result<usize, NativeError> {
     loop {
         let sent = match to {
             Some(to) => socket.send_to(data, to),
@@ -700,7 +700,7 @@ fn top_up(isolate: &mut v8::Isolate, flow: &Flow) {
 }
 
 /// Refills the slabs of the streams whose pump ran out of them, and wakes the pumps.
-pub(crate) fn refill(scope: &mut v8::PinScope<'_, '_, ()>) {
+pub fn refill(scope: &mut v8::PinScope<'_, '_, ()>) {
     let Some(host) = scope.get_slot::<HostState>() else { return };
     let ids = std::mem::take(&mut *host.io().refill.borrow_mut());
     if ids.is_empty() {
@@ -715,13 +715,13 @@ pub(crate) fn refill(scope: &mut v8::PinScope<'_, '_, ()>) {
 }
 
 /// The bytes of the chunk being delivered on `conn`, if a `data` event is being dispatched: its length.
-pub(crate) fn current_length(host: &HostState, conn: &Conn) -> usize {
+pub fn current_length(host: &HostState, conn: &Conn) -> usize {
     conn.flow.hub.get().and_then(|id| host.io().hubs.get(&id)).and_then(|hub| hub.current.as_ref()).map_or(0, |current| current.n)
 }
 
 /// The lease of the chunk being delivered on `conn`: an `ArrayBuffer` of exactly its bytes, carved out of the slab
 /// (no copy), the same on every call of one event. `TypeError` outside the event.
-pub(crate) fn take<'s>(scope: &mut v8::PinScope<'s, '_>, conn: &Conn) -> Result<v8::Local<'s, v8::ArrayBuffer>, NativeError> {
+pub fn take<'s>(scope: &mut v8::PinScope<'s, '_>, conn: &Conn) -> Result<v8::Local<'s, v8::ArrayBuffer>, NativeError> {
     let over = || NativeError::type_error("the data event is over");
     let id = conn.flow.hub.get().ok_or_else(over)?;
     let host = host_mut(scope)?;
@@ -739,7 +739,7 @@ pub(crate) fn take<'s>(scope: &mut v8::PinScope<'s, '_>, conn: &Conn) -> Result<
 }
 
 /// Delivers every queued event (handlers may queue more); returns how many.
-pub(crate) fn deliver_all(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
+pub fn deliver_all(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
     let mut delivered = 0;
     while let Some(event) = scope.get_slot::<HostState>().and_then(|host| host.io().events.borrow_mut().pop_front()) {
         delivered += 1;
@@ -865,7 +865,7 @@ fn deliver(scope: &mut v8::PinScope<'_, '_, ()>, event: Event) {
 }
 
 /// `{ data: Uint8Array, addr: SocketAddr }`, frozen.
-pub(crate) fn datagram_value<'s>(
+pub fn datagram_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     data: Vec<u8>,
     from: SocketAddr,
@@ -944,7 +944,7 @@ fn unhandled(scope: &mut v8::PinScope<'_, '_>, exception: &v8::Global<v8::Value>
 }
 
 /// Drops every hub of `runtime` without calling its handlers (the runtime is closing).
-pub(crate) fn drop_hubs(host: &mut HostState, runtime: u32) {
+pub fn drop_hubs(host: &mut HostState, runtime: u32) {
     host.io_mut().hubs.retain(|_, hub| {
         let keep = hub.runtime() != runtime;
         if !keep {

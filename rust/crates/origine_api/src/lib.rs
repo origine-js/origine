@@ -16,9 +16,7 @@
 
 extern crate self as origine_api;
 
-mod conn;
-#[cfg(feature = "dns")]
-pub mod dns;
+pub mod conn;
 #[cfg(feature = "http")]
 mod fields;
 pub mod fs;
@@ -27,16 +25,16 @@ mod h2;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod io;
-mod net;
+pub mod net;
 #[cfg(any(feature = "tls", feature = "http", feature = "dns"))]
-mod sockstream;
-mod stream;
-mod sub;
+pub mod sockstream;
+pub mod stream;
+pub mod sub;
 #[cfg(feature = "tls")]
 pub mod tls;
 #[cfg(feature = "tls")]
 mod tls_stream;
-mod udp;
+pub mod udp;
 
 // The support crate: `#[native]`'s runtime, the Host state, the extension table and the conversions. Re-exported
 // whole so that the modules here (and the macros' `::origine_api::..` paths) keep working until each extension

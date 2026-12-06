@@ -23,15 +23,15 @@ use origine_io::Loop;
 use origine_io::rt::Handle;
 use origine_transport::Transport;
 
-use crate::io::Io;
-use crate::runtime;
-use crate::native::ScopeKey;
-use crate::runtime::Op;
-use crate::net::{SEND_FLAGS, Socket, new_datagram, new_stream, sockaddr_bytes};
-use crate::sockstream::SocketTransport;
-use crate::{HostState, class, native};
-use crate::io::IoHost as _;
-use crate::runtime::RuntimeHost as _;
+use origine_api::io::Io;
+use origine_ext_runtime as runtime;
+use origine_ext::native::ScopeKey;
+use origine_ext_runtime::Op;
+use origine_api::net::{SEND_FLAGS, Socket, new_datagram, new_stream, sockaddr_bytes};
+use origine_api::sockstream::SocketTransport;
+use origine_ext::{HostState, class, native};
+use origine_api::io::IoHost as _;
+use origine_ext_runtime::RuntimeHost as _;
 
 /// Largest datagram answer read (EDNS is not used, so servers cut at 512 and set TC; this leaves room).
 const DATAGRAM: usize = 4096;
@@ -277,7 +277,7 @@ fn dns_error(e: DnsError, name: &str) -> NativeError {
         #[cfg(feature = "tls")]
         DnsError::Io(e) if e.get_ref().is_some_and(|inner| inner.is::<origine_tls::TlsError>()) => {
             let inner = e.get_ref().and_then(|inner| inner.downcast_ref::<origine_tls::TlsError>());
-            inner.map_or(NativeError::Errno(errno::UNEXPECTED), crate::tls::tls_error_of)
+            inner.map_or(NativeError::Errno(errno::UNEXPECTED), origine_api::tls::tls_error_of)
         }
         DnsError::Io(e) => NativeError::from(e),
         DnsError::InvalidName(n) => detailed(errno::INVALID_INPUT, n),
@@ -308,7 +308,7 @@ fn addrs_of(list: &str, net: &NetRules) -> Result<Vec<SocketAddr>, NativeError> 
 
 /// The roots TLS servers are checked against: a `RootPki` (without the `tls` feature, any value, refused).
 #[cfg(feature = "tls")]
-type Roots<'s> = &'s crate::tls::RootPki;
+type Roots<'s> = &'s origine_api::tls::RootPki;
 #[cfg(not(feature = "tls"))]
 type Roots<'s> = v8::Local<'s, v8::Value>;
 
@@ -479,7 +479,7 @@ fn dns_lookup(
     }))
 }
 
-crate::extension! {
+origine_ext::extension! {
     name: "dns",
     natives: [
         ResolverHandle,

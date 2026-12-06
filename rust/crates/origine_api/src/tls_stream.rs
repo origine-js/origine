@@ -16,7 +16,7 @@ use crate::stream::{self, ShapeOptions, Side};
 use crate::{HostState, class};
 
 /// A TLS stream that flows nothing yet (what `TlsClient.connect` / `TlsServer.accept` resolve).
-pub(crate) struct TlsStreamUnshaped(pub(crate) Front);
+pub struct TlsStreamUnshaped(pub Front);
 
 #[class(path = "tls.TlsStreamUnshaped", side_effect = "any")]
 impl TlsStreamUnshaped {
@@ -64,7 +64,7 @@ impl TlsStreamUnshaped {
 }
 
 /// A TLS stream read with promises (the members of `PullTcpStream`, plus `info()`).
-pub(crate) struct PullTlsStream(pub(crate) Front);
+pub struct PullTlsStream(pub Front);
 
 #[class(path = "tls.PullTlsStream", side_effect = "any")]
 impl PullTlsStream {
@@ -143,7 +143,7 @@ impl PullTlsStream {
 }
 
 /// A TLS stream that pushes events to handlers held natively (the members of `EventTcpStream`, plus `info()`).
-pub(crate) struct EventTlsStream(pub(crate) Front);
+pub struct EventTlsStream(pub Front);
 
 #[class(path = "tls.EventTlsStream", side_effect = "any")]
 impl EventTlsStream {

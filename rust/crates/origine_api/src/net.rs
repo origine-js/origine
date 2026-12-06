@@ -22,11 +22,11 @@ use crate::{FromJs, HostState, IntoJs, native};
 use crate::io::IoHost as _;
 
 /// `MSG_NOSIGNAL` on Linux; macOS has none (the socket gets `SO_NOSIGPIPE` instead).
-pub(crate) const SEND_FLAGS: u32 = if cfg!(target_os = "linux") { 0x4000 } else { 0 };
+pub const SEND_FLAGS: u32 = if cfg!(target_os = "linux") { 0x4000 } else { 0 };
 /// `MSG_PEEK`: how a datagram socket waits for a datagram without taking it.
-pub(crate) const PEEK: u32 = 2;
+pub const PEEK: u32 = 2;
 /// Peer-address capacity for `accept`.
-pub(crate) const ADDR_CAP: usize = 128;
+pub const ADDR_CAP: usize = 128;
 
 enum Endpoint {
     Listener(TcpListener),
@@ -49,26 +49,26 @@ struct TlsConn {
 pub struct Socket {
     endpoint: Endpoint,
     /// The guest closed it: what a pending `accept` looks at when `closers` wakes it.
-    pub(crate) closed: Cell<bool>,
+    pub closed: Cell<bool>,
     /// The pending `accept`s of a listener.
-    pub(crate) closers: RefCell<Vec<Waker>>,
+    pub closers: RefCell<Vec<Waker>>,
     /// Told when an operation let go of its reference (what closing a listener waits for).
-    pub(crate) released: Rc<Released>,
+    pub released: Rc<Released>,
 }
 
 /// Wakes who waits for the other references of a socket to be dropped.
 #[derive(Default)]
-pub(crate) struct Released(RefCell<Vec<Waker>>);
+pub struct Released(RefCell<Vec<Waker>>);
 
 impl Released {
-    pub(crate) fn wake(&self) {
+    pub fn wake(&self) {
         for waker in self.0.borrow_mut().drain(..) {
             waker.wake();
         }
     }
 
     /// Resolves once `socket` is the last reference to its socket (and then drops it, closing the descriptor).
-    pub(crate) async fn wait_alone(&self, socket: Rc<Socket>) {
+    pub async fn wait_alone(&self, socket: Rc<Socket>) {
         std::future::poll_fn(|cx| {
             if Rc::strong_count(&socket) == 1 {
                 return std::task::Poll::Ready(());
@@ -86,25 +86,25 @@ impl Socket {
     }
 
     /// A connected stream socket.
-    pub(crate) fn stream(stream: TcpStream) -> Socket {
+    pub fn stream(stream: TcpStream) -> Socket {
         Socket::new(Endpoint::Stream(stream))
     }
 
-    pub(crate) fn listener(listener: TcpListener) -> Socket {
+    pub fn listener(listener: TcpListener) -> Socket {
         Socket::new(Endpoint::Listener(listener))
     }
 
-    pub(crate) fn datagram(socket: UdpSocket) -> Socket {
+    pub fn datagram(socket: UdpSocket) -> Socket {
         Socket::new(Endpoint::Datagram(socket))
     }
 
     /// A TLS socket over `under` (the transport `stream` runs on).
     #[cfg(feature = "tls")]
-    pub(crate) fn over_tls(stream: origine_tls::TlsStream<Rc<crate::sockstream::Under>>, under: Rc<crate::sockstream::Under>) -> Socket {
+    pub fn over_tls(stream: origine_tls::TlsStream<Rc<crate::sockstream::Under>>, under: Rc<crate::sockstream::Under>) -> Socket {
         Socket::new(Endpoint::Tls(TlsConn { stream, under }))
     }
 
-    pub(crate) fn fd(&self) -> isize {
+    pub fn fd(&self) -> isize {
         match &self.endpoint {
             Endpoint::Listener(l) => l.as_raw_fd() as isize,
             Endpoint::Stream(s) => s.as_raw_fd() as isize,
@@ -116,7 +116,7 @@ impl Socket {
 
     /// The TLS stream, for a stream made by `tls.connect` / `tls.accept`.
     #[cfg(feature = "tls")]
-    pub(crate) fn tls(&self) -> Option<&origine_tls::TlsStream<Rc<crate::sockstream::Under>>> {
+    pub fn tls(&self) -> Option<&origine_tls::TlsStream<Rc<crate::sockstream::Under>>> {
         match &self.endpoint {
             Endpoint::Tls(t) => Some(&t.stream),
             _ => None,
@@ -124,7 +124,7 @@ impl Socket {
     }
 
     /// Whether reads and writes go through TLS (there is then no direct kernel lane).
-    pub(crate) fn is_tls(&self) -> bool {
+    pub fn is_tls(&self) -> bool {
         #[cfg(feature = "tls")]
         return matches!(self.endpoint, Endpoint::Tls(_));
         #[cfg(not(feature = "tls"))]
@@ -132,7 +132,7 @@ impl Socket {
     }
 
     /// The datagram socket of a UDP endpoint.
-    pub(crate) fn udp(&self) -> Option<&UdpSocket> {
+    pub fn udp(&self) -> Option<&UdpSocket> {
         match &self.endpoint {
             Endpoint::Datagram(d) => Some(d),
             _ => None,
@@ -140,7 +140,7 @@ impl Socket {
     }
 
     /// One read into `buf`: the bytes received (0 = end of stream; for TLS, after the peer's `close_notify`).
-    pub(crate) async fn recv<B: origine_io::IoBufMut>(&self, lp: &origine_io::Loop, mut buf: B) -> (std::io::Result<usize>, B) {
+    pub async fn recv<B: origine_io::IoBufMut>(&self, lp: &origine_io::Loop, mut buf: B) -> (std::io::Result<usize>, B) {
         match &self.endpoint {
             #[cfg(feature = "tls")]
             Endpoint::Tls(t) => {
@@ -167,7 +167,7 @@ impl Socket {
     }
 
     /// One write of (a prefix of) `buf`: the bytes taken. A TLS stream takes all of it.
-    pub(crate) async fn send<B: origine_io::IoBuf>(&self, lp: &origine_io::Loop, buf: B) -> (std::io::Result<usize>, B) {
+    pub async fn send<B: origine_io::IoBuf>(&self, lp: &origine_io::Loop, buf: B) -> (std::io::Result<usize>, B) {
         match &self.endpoint {
             #[cfg(feature = "tls")]
             Endpoint::Tls(t) => {
@@ -185,7 +185,7 @@ impl Socket {
 
     /// A non-blocking write: the bytes the kernel took, `Ok(0)` when it would block. A TLS stream has no direct
     /// lane and always answers `Ok(0)`.
-    pub(crate) fn try_write(&self, bytes: &[u8]) -> std::io::Result<usize> {
+    pub fn try_write(&self, bytes: &[u8]) -> std::io::Result<usize> {
         use std::io::Write;
         match &self.endpoint {
             Endpoint::Stream(stream) => match (&*stream).write(bytes) {
@@ -197,7 +197,7 @@ impl Socket {
     }
 
     /// Ends the write side: the FIN (for TLS, `close_notify` first). Reads on this side keep working.
-    pub(crate) async fn finish_write(&self) {
+    pub async fn finish_write(&self) {
         match &self.endpoint {
             #[cfg(feature = "tls")]
             Endpoint::Tls(t) => {
@@ -209,14 +209,14 @@ impl Socket {
     }
 
     /// Sends the FIN: the peer reads end of stream, reads on this side keep working.
-    pub(crate) fn shutdown_write(&self) {
+    pub fn shutdown_write(&self) {
         if let Endpoint::Stream(stream) = &self.endpoint {
             let _ = stream.shutdown(Shutdown::Write);
         }
     }
 
     /// The local and peer addresses (the peer is `None` for a listener and an unconnected datagram socket).
-    pub(crate) fn addrs(&self) -> (Option<SocketAddr>, Option<SocketAddr>) {
+    pub fn addrs(&self) -> (Option<SocketAddr>, Option<SocketAddr>) {
         match &self.endpoint {
             Endpoint::Listener(l) => (l.local_addr().ok(), None),
             Endpoint::Stream(s) => (s.local_addr().ok(), s.peer_addr().ok()),
@@ -228,7 +228,7 @@ impl Socket {
 
     /// Wakes pending reads (they complete with 0 bytes) and accepts (they reject `Canceled`) when the guest
     /// closes the socket.
-    pub(crate) fn shutdown(&self) {
+    pub fn shutdown(&self) {
         self.closed.set(true);
         for waker in self.closers.borrow_mut().drain(..) {
             waker.wake();
@@ -261,7 +261,7 @@ fn no_sigpipe(fd: i32) {
 fn no_sigpipe(_: i32) {}
 
 /// Non-blocking, no-delay, no SIGPIPE.
-pub(crate) fn prepare(stream: &TcpStream) -> Result<(), NativeError> {
+pub fn prepare(stream: &TcpStream) -> Result<(), NativeError> {
     stream.set_nonblocking(true)?;
     stream.set_nodelay(true)?;
     no_sigpipe(stream.as_raw_fd());
@@ -270,7 +270,7 @@ pub(crate) fn prepare(stream: &TcpStream) -> Result<(), NativeError> {
 
 /// What the ceiling is asked about an address.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Use {
+pub enum Use {
     /// Listening on it (`io.tcp.listen`, `io.udp.bind`).
     Listen,
     /// Reaching it (`io.tcp.connect`, a datagram's destination).
@@ -279,7 +279,7 @@ pub(crate) enum Use {
 
 /// `addr` if the embedder's network ceiling allows `what` on it, else `PermissionDenied` with the address as the
 /// detail. The ceiling canonicalises (`::ffff:a.b.c.d` is `a.b.c.d`) and is about addresses, never names.
-pub(crate) fn allowed(host: &HostState, addr: SocketAddr, what: Use) -> Result<SocketAddr, NativeError> {
+pub fn allowed(host: &HostState, addr: SocketAddr, what: Use) -> Result<SocketAddr, NativeError> {
     let permitted = match what {
         Use::Listen => host.io().net.allows_listen(&addr),
         Use::Connect => host.io().net.allows_connect(&addr),
@@ -299,13 +299,13 @@ const SOCK_DGRAM: i32 = 2;
 const SOCK_CLOEXEC: i32 = if cfg!(target_os = "linux") { 0x80000 } else { 0 };
 
 /// A fresh non-blocking stream socket for `addr`'s family (no SIGPIPE), not connected.
-pub(crate) fn new_stream(addr: &SocketAddr) -> Result<TcpStream, NativeError> {
+pub fn new_stream(addr: &SocketAddr) -> Result<TcpStream, NativeError> {
     new_socket(addr, SOCK_STREAM).map(TcpStream::from)
 }
 
 /// A fresh non-blocking datagram socket for `addr`'s family, not connected.
 #[cfg(feature = "dns")]
-pub(crate) fn new_datagram(addr: &SocketAddr) -> Result<OwnedFd, NativeError> {
+pub fn new_datagram(addr: &SocketAddr) -> Result<OwnedFd, NativeError> {
     let fd = new_socket(addr, SOCK_DGRAM)?;
     UdpSocket::from(fd.try_clone()?).set_nonblocking(true)?;
     Ok(fd)
@@ -331,7 +331,7 @@ fn new_socket(addr: &SocketAddr, kind: i32) -> Result<OwnedFd, NativeError> {
 }
 
 /// A bound, non-blocking datagram socket on `addr`.
-pub(crate) fn bind_datagram(addr: SocketAddr) -> Result<UdpSocket, NativeError> {
+pub fn bind_datagram(addr: SocketAddr) -> Result<UdpSocket, NativeError> {
     let socket = UdpSocket::bind(addr)?;
     socket.set_nonblocking(true)?;
     no_sigpipe(socket.as_raw_fd());
@@ -339,7 +339,7 @@ pub(crate) fn bind_datagram(addr: SocketAddr) -> Result<UdpSocket, NativeError> 
 }
 
 /// The platform's native `sockaddr_in` / `sockaddr_in6` bytes for `addr`.
-pub(crate) fn sockaddr_bytes(addr: &SocketAddr) -> Vec<u8> {
+pub fn sockaddr_bytes(addr: &SocketAddr) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(28);
     let family = |bytes: &mut Vec<u8>, len: u8, family: i32| {
         if cfg!(target_os = "linux") {
@@ -367,7 +367,7 @@ pub(crate) fn sockaddr_bytes(addr: &SocketAddr) -> Vec<u8> {
 }
 
 /// Connects a fresh stream socket to `addr` on `lp` (the loop finishes the handshake).
-pub(crate) async fn connect_stream(lp: &origine_io::Loop, addr: SocketAddr) -> Result<TcpStream, NativeError> {
+pub async fn connect_stream(lp: &origine_io::Loop, addr: SocketAddr) -> Result<TcpStream, NativeError> {
     let stream = new_stream(&addr)?;
     lp.connect(stream.as_raw_fd() as isize, sockaddr_bytes(&addr)).await.map_err(|error| NativeError::Errno(errno::errno_of(&error)))?;
     let _ = stream.set_nodelay(true);
@@ -411,7 +411,7 @@ fn net_link<'s>(
 
 /// An `origine:@std/net` `SocketAddr` argument or result.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SockAddr(pub(crate) SocketAddr);
+pub struct SockAddr(pub SocketAddr);
 
 /// `[octets, port, scopeId]` as an address.
 fn from_parts<'s>(scope: &mut v8::PinScope<'s, '_>, parts: v8::Local<'s, v8::Value>) -> Option<SocketAddr> {

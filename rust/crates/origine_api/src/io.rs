@@ -34,40 +34,40 @@ use crate::{HostState, class, native};
 use crate::runtime::RuntimeHost as _;
 
 /// The shared state of one runtime as its objects see it.
-pub(crate) struct IoCore {
-    pub(crate) owner: ScopeKey,
-    pub(crate) runtime: u32,
+pub struct IoCore {
+    pub owner: ScopeKey,
+    pub runtime: u32,
     backend: &'static str,
     /// Weak: an object owned by the garbage collector must never keep an event loop alive.
     lp: Weak<Loop>,
     next_timer: Cell<u32>,
     /// The conns made on this runtime, closed with it.
-    pub(crate) conns: Rc<RefCell<Vec<Weak<Conn>>>>,
+    pub conns: Rc<RefCell<Vec<Weak<Conn>>>>,
     /// Other objects closed with the runtime (HTTP/2 sessions).
-    pub(crate) closers: Closers,
-    pub(crate) events: Events,
-    pub(crate) refill: Rc<RefCell<Vec<u32>>>,
-    pub(crate) idle: Rc<Idle>,
+    pub closers: Closers,
+    pub events: Events,
+    pub refill: Rc<RefCell<Vec<u32>>>,
+    pub idle: Rc<Idle>,
 }
 
 impl IoCore {
     /// Whether the runtime is open (not closing or closed).
-    pub(crate) fn open(&self, host: &HostState) -> bool {
+    pub fn open(&self, host: &HostState) -> bool {
         host.loop_of(self.owner, self.runtime).is_ok()
     }
 
     /// The loop of the open runtime; `BadHandle` once it is closing.
-    pub(crate) fn lp(&self, host: &HostState) -> Result<Rc<Loop>, NativeError> {
+    pub fn lp(&self, host: &HostState) -> Result<Rc<Loop>, NativeError> {
         host.loop_of(self.owner, self.runtime)
     }
 
     /// The loop, from a task of this runtime (which only runs while the runtime does).
-    pub(crate) fn lp_weak(&self) -> Option<Rc<Loop>> {
+    pub fn lp_weak(&self) -> Option<Rc<Loop>> {
         self.lp.upgrade()
     }
 
     /// Registers `conn` to be closed with the runtime.
-    pub(crate) fn adopt(&self, conn: &Rc<Conn>) {
+    pub fn adopt(&self, conn: &Rc<Conn>) {
         let mut conns = self.conns.borrow_mut();
         if conns.len() >= 64 && conns.len().is_power_of_two() {
             conns.retain(|conn| conn.strong_count() > 0);
@@ -77,15 +77,15 @@ impl IoCore {
 }
 
 /// What the runtime closes when it closes, besides its conns.
-pub(crate) trait Closable {
+pub trait Closable {
     fn close_now(&self);
 }
 
-pub(crate) type Closers = Rc<RefCell<Vec<Weak<dyn Closable>>>>;
+pub type Closers = Rc<RefCell<Vec<Weak<dyn Closable>>>>;
 
 impl IoCore {
     /// Registers `object` to be closed with the runtime.
-    pub(crate) fn adopt_closer(&self, object: Weak<dyn Closable>) {
+    pub fn adopt_closer(&self, object: Weak<dyn Closable>) {
         let mut closers = self.closers.borrow_mut();
         if closers.len() >= 64 && closers.len().is_power_of_two() {
             closers.retain(|closer| closer.strong_count() > 0);
@@ -183,7 +183,7 @@ fn closing_hook(scope: &mut v8::PinScope<'_, '_>, runtime: u32) {
 }
 
 /// An I/O runtime (`api.io.create`).
-pub(crate) struct Io(pub(crate) Rc<IoCore>);
+pub struct Io(pub Rc<IoCore>);
 
 #[class(path = "io.Io", side_effect = "any")]
 impl Io {
@@ -247,7 +247,7 @@ fn duration(ms: f64) -> Result<Duration, NativeError> {
 }
 
 /// `io.timer`: sleeps and cancellable timers on the runtime's monotonic clock.
-pub(crate) struct IoTimer(Rc<IoCore>);
+pub struct IoTimer(Rc<IoCore>);
 
 impl IoTimer {
     /// Starts a timer of `ms` milliseconds: its token and its promise.
@@ -317,7 +317,7 @@ impl IoTimer {
 }
 
 /// A cancellable timer (`io.timer.timer(ms)`); its `promise` is a frozen data property.
-pub(crate) struct Timer {
+pub struct Timer {
     io: Rc<IoCore>,
     token: u32,
 }
@@ -341,7 +341,7 @@ impl Timer {
 }
 
 /// `io.tcp`: TCP listeners and connections. Every address is checked against the network ceiling.
-pub(crate) struct IoTcp(Rc<IoCore>);
+pub struct IoTcp(Rc<IoCore>);
 
 #[class(path = "io.IoTcp", side_effect = "any")]
 impl IoTcp {
@@ -374,7 +374,7 @@ impl IoTcp {
 }
 
 /// `io.udp`: datagram sockets.
-pub(crate) struct IoUdp(Rc<IoCore>);
+pub struct IoUdp(Rc<IoCore>);
 
 #[class(path = "io.IoUdp", side_effect = "any")]
 impl IoUdp {
@@ -388,23 +388,23 @@ impl IoUdp {
 }
 
 /// The descriptors made on a runtime (shared with its `IoCore`), closed with it.
-pub(crate) type Conns = Rc<RefCell<Vec<Weak<Conn>>>>;
+pub type Conns = Rc<RefCell<Vec<Weak<Conn>>>>;
 
 /// The io extension's state of one Host.
-pub(crate) struct IoState {
+pub struct IoState {
     /// The network ceiling (what `api.net` and the resolvers may reach); nothing until configured.
-    pub(crate) net: origine_api_core::NetRules,
+    pub net: origine_api_core::NetRules,
     /// The event hubs of the conns that have handlers (`sub.rs`), by an id that never reaches JS.
-    pub(crate) hubs: BTreeMap<u32, Hub>,
-    pub(crate) next_hub: u32,
+    pub hubs: BTreeMap<u32, Hub>,
+    pub next_hub: u32,
     /// The promise of each runtime's `close()`, which every later call returns.
-    pub(crate) closings: BTreeMap<u32, v8::Global<v8::Promise>>,
-    pub(crate) events: Events,
-    pub(crate) refill: Rc<RefCell<Vec<u32>>>,
+    pub closings: BTreeMap<u32, v8::Global<v8::Promise>>,
+    pub events: Events,
+    pub refill: Rc<RefCell<Vec<u32>>>,
     idle: BTreeMap<u32, Rc<Idle>>,
     /// The duck-typed streams protocol engines run over (`sockstream.rs`).
     #[cfg(any(feature = "tls", feature = "http"))]
-    pub(crate) js_streams: crate::sockstream::JsStreams,
+    pub js_streams: crate::sockstream::JsStreams,
     /// Per runtime: its descriptors and the other objects closed with it.
     runtimes: BTreeMap<u32, (Conns, Closers)>,
 }
@@ -426,7 +426,7 @@ impl IoState {
     }
 }
 
-pub(crate) trait IoHost {
+pub trait IoHost {
     /// The io extension's state.
     fn io(&self) -> &IoState;
     /// The io extension's state, mutably.

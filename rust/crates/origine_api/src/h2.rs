@@ -143,7 +143,7 @@ struct PingOptions {
 // ---- the session ----
 
 /// The state of one session, shared by its guest object, its driver task and its event hub.
-pub(crate) struct H2Core {
+pub struct H2Core {
     io: Rc<IoCore>,
     conn: FrameConn,
     driver: RefCell<Option<FrameDriver<Rc<Under>>>>,
@@ -330,7 +330,7 @@ fn category(category: Category) -> &'static str {
 }
 
 /// A frame event as the guest sees it: a frozen object whose `type` names it.
-pub(crate) struct JsFrame(FrameEvent);
+pub struct JsFrame(FrameEvent);
 
 impl<'s> IntoJs<'s> for JsFrame {
     fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
@@ -535,7 +535,7 @@ fn windows<'s>(scope: &mut v8::PinScope<'s, '_>, core: &H2Core, stream: f64) -> 
 }
 
 /// A session that flows nothing yet.
-pub(crate) struct H2SessionUnshaped(RefCell<Option<Rc<H2Core>>>);
+pub struct H2SessionUnshaped(RefCell<Option<Rc<H2Core>>>);
 
 impl H2SessionUnshaped {
     fn take(&self, host: &HostState) -> Result<Rc<H2Core>, NativeError> {
@@ -588,7 +588,7 @@ impl H2SessionUnshaped {
 }
 
 /// A session read with promises: `next()`.
-pub(crate) struct PullH2Session(Rc<H2Core>);
+pub struct PullH2Session(Rc<H2Core>);
 
 #[class(path = "http.PullH2Session", side_effect = "any")]
 impl PullH2Session {
@@ -760,7 +760,7 @@ impl PullH2Session {
 }
 
 /// A session that calls handlers held natively.
-pub(crate) struct EventH2Session(Rc<H2Core>);
+pub struct EventH2Session(Rc<H2Core>);
 
 #[class(path = "http.EventH2Session", side_effect = "any")]
 impl EventH2Session {
@@ -980,7 +980,7 @@ const EVENTS: [&str; 17] = [
 ];
 
 /// The handlers of an event-mode session, in the Host.
-pub(crate) struct H2Hub {
+pub struct H2Hub {
     core: Rc<H2Core>,
     context: v8::Global<v8::Context>,
     handlers: Vec<(String, u64, v8::Global<v8::Function>)>,
@@ -989,7 +989,7 @@ pub(crate) struct H2Hub {
 }
 
 impl H2Hub {
-    pub(crate) fn runtime(&self) -> u32 {
+    pub fn runtime(&self) -> u32 {
         self.core.io.runtime
     }
 }
@@ -1127,7 +1127,7 @@ fn unhandled(scope: &mut v8::PinScope<'_, '_>, exception: &v8::Global<v8::Value>
 }
 
 /// What `EventH2Session.register` returns.
-pub(crate) struct H2Registration {
+pub struct H2Registration {
     hub: u32,
     entry: u64,
 }

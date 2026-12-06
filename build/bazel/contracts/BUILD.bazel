@@ -122,6 +122,7 @@ py_test(
     data = ["//build/bazel:exports.bzl"] + [
         "//rust:rust_sources",
         "//rust/crates/ext/channel:rust_sources",
+        "//rust/crates/ext/dns:rust_sources",
         "//rust/crates/ext/runtime:rust_sources",
         "//rust/crates/origine_alloc:rust_sources",
         "//rust/crates/origine_api:rust_sources",
@@ -150,6 +151,7 @@ py_test(
         "//build:extensions.bzl",
         "//rust:Cargo.toml",
         "//rust/crates/ext/channel:rust_sources",
+        "//rust/crates/ext/dns:rust_sources",
         "//rust/crates/ext/runtime:rust_sources",
         "//rust/crates/origine_api:rust_sources",
         "//rust/crates/origine_ext:rust_sources",

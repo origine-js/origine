@@ -39,6 +39,7 @@ RUST_CRATES = {
     "origine_ext": "0",
     "origine_ext_runtime": "0",
     "origine_ext_channel": "0",
+    "origine_ext_dns": "0",
     "origine_api_core": "0",
     "origine_api_fs": "0",
     "origine_repl": "0",

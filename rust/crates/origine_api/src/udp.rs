@@ -23,7 +23,7 @@ use crate::{HostState, IntoJs, class, native, sub};
 const MAX_DATAGRAM: f64 = 65535.0;
 
 /// What `recvFrom` resolves: `{ data, addr }`.
-pub(crate) struct Received(Vec<u8>, std::net::SocketAddr);
+pub struct Received(Vec<u8>, std::net::SocketAddr);
 
 impl<'s> IntoJs<'s> for Received {
     fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
@@ -65,7 +65,7 @@ fn connect(host: &HostState, front: &Front, addr: SockAddr) -> Result<(), Native
 }
 
 /// A bound datagram socket that receives nothing yet.
-pub(crate) struct UdpSocketUnshaped(pub(crate) Front);
+pub struct UdpSocketUnshaped(pub Front);
 
 #[class(path = "net.UdpSocketUnshaped", side_effect = "any")]
 impl UdpSocketUnshaped {
@@ -96,7 +96,7 @@ impl UdpSocketUnshaped {
 }
 
 /// A datagram socket read with promises.
-pub(crate) struct PullUdpSocket(Front);
+pub struct PullUdpSocket(Front);
 
 #[class(path = "net.PullUdpSocket", side_effect = "any")]
 impl PullUdpSocket {
@@ -160,7 +160,7 @@ impl PullUdpSocket {
 }
 
 /// A datagram socket that emits `datagram` events (`{ data, addr }`).
-pub(crate) struct EventUdpSocket(Front);
+pub struct EventUdpSocket(Front);
 
 #[class(path = "net.EventUdpSocket", side_effect = "any")]
 impl EventUdpSocket {
@@ -227,14 +227,14 @@ impl EventUdpSocket {
 /// The `datagram` event of an `EventUdpSocket`: one whole datagram. `length` and `from` are its size and source;
 /// the glue's `buffer()` hands its bytes out once as a `Lease` (`native.net.takeDatagram`), which stays valid
 /// across awaits until it is released.
-pub(crate) struct DatagramEvent {
+pub struct DatagramEvent {
     data: std::cell::RefCell<Option<Vec<u8>>>,
     length: usize,
     from: std::net::SocketAddr,
 }
 
 impl DatagramEvent {
-    pub(crate) fn new(data: Vec<u8>, from: std::net::SocketAddr) -> DatagramEvent {
+    pub fn new(data: Vec<u8>, from: std::net::SocketAddr) -> DatagramEvent {
         DatagramEvent { length: data.len(), data: std::cell::RefCell::new(Some(data)), from }
     }
 }

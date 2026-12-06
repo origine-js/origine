@@ -30,12 +30,12 @@ use crate::sockstream::{StreamArg, Under};
 use crate::{FromJs, IntoJs, class, native};
 
 /// How `origine_tls` failures reach the guest: one errno per meaning, the detail in `subject`.
-pub(crate) fn tls_error(e: TlsError) -> NativeError {
+pub fn tls_error(e: TlsError) -> NativeError {
     tls_error_of(&e)
 }
 
 /// [`tls_error`] for a borrowed error (one found inside an `io::Error` of a stacked transport).
-pub(crate) fn tls_error_of(e: &TlsError) -> NativeError {
+pub fn tls_error_of(e: &TlsError) -> NativeError {
     let detailed = |code: u32, subject: String| NativeError::Errno(code).with_subject(subject);
     match e {
         // A duck-typed stream underneath failed: its own errno.
@@ -75,7 +75,7 @@ pub(crate) fn tls_error_of(e: &TlsError) -> NativeError {
 // collected or `release()`d. What is built from a value holds its own copy (they are `Arc`-backed).
 
 /// The authorities a peer is checked against (`api.tls.RootPki`).
-pub(crate) struct RootPki(Releasable<origine_tls::RootPki>);
+pub struct RootPki(Releasable<origine_tls::RootPki>);
 
 #[class(path = "tls.RootPki", side_effect = "any")]
 impl RootPki {
@@ -105,7 +105,7 @@ impl RootPki {
 
 impl RootPki {
     /// A copy of the roots; `BadHandle` once released.
-    pub(crate) fn get(&self) -> Result<origine_tls::RootPki, NativeError> {
+    pub fn get(&self) -> Result<origine_tls::RootPki, NativeError> {
         self.0.get()
     }
 }
@@ -118,7 +118,7 @@ struct DerIdentity {
 }
 
 /// A certificate chain with the private key of its leaf (`api.tls.Identity`).
-pub(crate) struct Identity(Releasable<origine_tls::Identity>);
+pub struct Identity(Releasable<origine_tls::Identity>);
 
 #[class(path = "tls.Identity", side_effect = "any")]
 impl Identity {
@@ -142,7 +142,7 @@ impl Identity {
 }
 
 /// Whether a server asks the client for a certificate (`api.tls.ClientAuth`): the roots it must be issued by.
-pub(crate) struct ClientAuth(Option<origine_tls::RootPki>);
+pub struct ClientAuth(Option<origine_tls::RootPki>);
 
 #[class(path = "tls.ClientAuth", side_effect = "any")]
 impl ClientAuth {
@@ -166,7 +166,7 @@ struct SessionsOptions {
 }
 
 /// A client-side resumption cache (`api.tls.TlsSessions`).
-pub(crate) struct TlsSessions(Releasable<origine_tls::TlsSessions>);
+pub struct TlsSessions(Releasable<origine_tls::TlsSessions>);
 
 #[class(path = "tls.TlsSessions", side_effect = "any")]
 impl TlsSessions {
@@ -225,7 +225,7 @@ where
 }
 
 /// An immutable client configuration (`api.tls.TlsClient`).
-pub(crate) struct TlsClient(Releasable<origine_tls::TlsClient>);
+pub struct TlsClient(Releasable<origine_tls::TlsClient>);
 
 #[class(path = "tls.TlsClient", side_effect = "any")]
 impl TlsClient {
@@ -255,7 +255,7 @@ impl TlsClient {
 }
 
 /// An immutable server configuration (`api.tls.TlsServer`).
-pub(crate) struct TlsServer(Releasable<origine_tls::TlsServer>);
+pub struct TlsServer(Releasable<origine_tls::TlsServer>);
 
 #[class(path = "tls.TlsServer", side_effect = "any")]
 impl TlsServer {
@@ -342,7 +342,7 @@ fn tls_server(options: ServerConfig<'_>) -> Result<TlsServer, NativeError> {
 
 /// What the handshake of the TLS stream behind `front` settled: `{ alpn, version ('tls1.2' | 'tls1.3'), servername,
 /// resumed, peer }`, `peer` the peer's certificates in DER, leaf first. `BadHandle` once closed or consumed.
-pub(crate) fn info<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+pub fn info<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     let socket = front.get()?.socket()?;
     let tls = socket.tls().ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
     let info = tls.info();

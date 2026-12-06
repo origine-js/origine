@@ -29,9 +29,9 @@ use crate::runtime::RuntimeHost as _;
 
 /// The bytes under a TLS stream or an HTTP/2 session: a socket (plain or TLS), read and written through its loop.
 /// Holds the socket, so closing the guest's object cannot free the descriptor under a running op.
-pub(crate) struct SocketTransport {
-    pub(crate) socket: Rc<Socket>,
-    pub(crate) lp: Rc<Loop>,
+pub struct SocketTransport {
+    pub socket: Rc<Socket>,
+    pub lp: Rc<Loop>,
 }
 
 impl Transport for SocketTransport {
@@ -63,13 +63,13 @@ impl Transport for SocketTransport {
 
 /// A stream argument of a protocol engine: a native stream, or any other object (a duck-typed stream, checked by
 /// the engine that accepts one).
-pub(crate) enum StreamArg<'s> {
+pub enum StreamArg<'s> {
     Native(NativeStream<'s>),
     Js(v8::Local<'s, v8::Object>),
 }
 
 /// One of the native stream classes (TCP or TLS, any shape), borrowed for the call.
-pub(crate) struct NativeStream<'s>(&'s Front);
+pub struct NativeStream<'s>(&'s Front);
 
 impl<'s> FromJs<'s> for StreamArg<'s> {
     fn from_js(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, index: usize) -> Result<Self, ArgError> {
@@ -84,7 +84,7 @@ impl<'s> FromJs<'s> for StreamArg<'s> {
 }
 
 /// The [`Front`] of a native stream object, whatever its shape.
-pub(crate) fn native_front<'s>(isolate: &mut v8::Isolate, value: v8::Local<'s, v8::Value>) -> Option<&'s Front> {
+pub fn native_front<'s>(isolate: &mut v8::Isolate, value: v8::Local<'s, v8::Value>) -> Option<&'s Front> {
     if let Some(stream) = gc::unwrap_ref::<TcpStreamUnshaped>(isolate, value) {
         return Some(&stream.0);
     }
@@ -112,7 +112,7 @@ pub(crate) fn native_front<'s>(isolate: &mut v8::Isolate, value: v8::Local<'s, v
 
 impl StreamArg<'_> {
     /// The native stream; a `TypeError` for a duck-typed one (what an engine without the JS adapter answers).
-    pub(crate) fn native(&self) -> Result<&NativeStream<'_>, NativeError> {
+    pub fn native(&self) -> Result<&NativeStream<'_>, NativeError> {
         match self {
             StreamArg::Native(stream) => Ok(stream),
             StreamArg::Js(_) => {
@@ -125,14 +125,14 @@ impl StreamArg<'_> {
 impl NativeStream<'_> {
     /// The conn of the stream, if nothing is using it (no read in flight, nothing queued, no handler, neither side
     /// ended); `WouldBlock` / `Unsupported` / `BadHandle` otherwise, leaving the object usable.
-    pub(crate) fn conn(&self) -> Result<Rc<Conn>, NativeError> {
+    pub fn conn(&self) -> Result<Rc<Conn>, NativeError> {
         let conn = self.0.get()?;
         conn.idle()?;
         Ok(conn)
     }
 
     /// Takes the stream's socket out (the object is consumed), with its runtime.
-    pub(crate) fn take(&self) -> Result<(Rc<IoCore>, Rc<Socket>), NativeError> {
+    pub fn take(&self) -> Result<(Rc<IoCore>, Rc<Socket>), NativeError> {
         let conn = self.0.take(Conn::idle)?;
         let socket = conn.detach()?;
         Ok((Rc::clone(&conn.io), socket))
@@ -140,7 +140,7 @@ impl NativeStream<'_> {
 }
 
 #[cfg(any(feature = "tls", feature = "http"))]
-pub(crate) use js::{JsStreamError, JsStreams, Under};
+pub use js::{JsStreamError, JsStreams, Under};
 
 /// The duck-typed stream adapter and what a TLS stream or an HTTP/2 session runs over.
 #[cfg(any(feature = "tls", feature = "http"))]
@@ -159,7 +159,7 @@ mod js {
     use crate::runtime::{Completion, CompletionQueue};
 
     /// The transport under a TLS stream or an HTTP/2 session: a native socket (plain or TLS), or a duck-typed JS stream.
-    pub(crate) enum Under {
+    pub enum Under {
         Socket(SocketTransport),
         Js(Rc<JsStream>),
     }
@@ -188,7 +188,7 @@ mod js {
         /// What an engine runs over, and the runtime it runs on. A native stream is consumed and runs on its own
         /// runtime (`io`, if given, must be that one: `TypeError` otherwise, before anything is touched); any other
         /// object is adopted as a [`JsStream`] and needs `io` (`TypeError` without it).
-        pub(crate) fn transport(
+        pub fn transport(
             self,
             scope: &mut v8::PinScope<'s, '_>,
             io: Option<&crate::io::Io>,
@@ -215,14 +215,14 @@ mod js {
 
     impl Under {
         /// The descriptor of a socket underneath (-1 for a JS stream: it has none).
-        pub(crate) fn fd(&self) -> isize {
+        pub fn fd(&self) -> isize {
             match self {
                 Under::Socket(socket) => socket.socket.fd(),
                 Under::Js(_) => -1,
             }
         }
 
-        pub(crate) fn addrs(&self) -> (Option<std::net::SocketAddr>, Option<std::net::SocketAddr>) {
+        pub fn addrs(&self) -> (Option<std::net::SocketAddr>, Option<std::net::SocketAddr>) {
             match self {
                 Under::Socket(socket) => socket.socket.addrs(),
                 Under::Js(_) => (None, None),
@@ -230,7 +230,7 @@ mod js {
         }
 
         /// The FIN after `close_notify`: `shutdown(SHUT_WR)`, or `end('write')` of a JS stream.
-        pub(crate) fn shutdown_write(&self) {
+        pub fn shutdown_write(&self) {
             match self {
                 Under::Socket(socket) => socket.socket.shutdown_write(),
                 Under::Js(stream) => stream.end(),
@@ -238,7 +238,7 @@ mod js {
         }
 
         /// Closes what is underneath: pending reads end.
-        pub(crate) fn shutdown(&self) {
+        pub fn shutdown(&self) {
             match self {
                 Under::Socket(socket) => socket.socket.shutdown(),
                 Under::Js(stream) => stream.close(),
@@ -250,7 +250,7 @@ mod js {
     /// with an `IoError` / `HostError`, else `Unexpected` (a rejection without one) or `InvalidData` (a bad value),
     /// with the method as `subject`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum JsStreamError {
+    pub enum JsStreamError {
         /// The method threw, or its promise rejected; `errno` is the code the error carried, if any.
         Rejected { method: Method, errno: Option<u32> },
         /// The method answered something that is not what the stream contract says.
@@ -259,7 +259,7 @@ mod js {
 
     /// A method of the duck-typed stream contract.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum Method {
+    pub enum Method {
         Read,
         ReadInto,
         Put,
@@ -267,7 +267,7 @@ mod js {
     }
 
     impl Method {
-        pub(crate) fn name(self) -> &'static str {
+        pub fn name(self) -> &'static str {
             match self {
                 Method::Read => "read",
                 Method::ReadInto => "readInto",
@@ -301,7 +301,7 @@ mod js {
         }
 
         /// The errno and subject the guest gets.
-        pub(crate) fn native(&self) -> NativeError {
+        pub fn native(&self) -> NativeError {
             let (code, method) = match *self {
                 JsStreamError::Rejected { method, errno } => (errno.unwrap_or(errno::UNEXPECTED), method),
                 JsStreamError::BadValue { method } => (errno::INVALID_DATA, method),
@@ -329,7 +329,7 @@ mod js {
 
     /// The Rust side of a duck-typed stream: no V8 in it. The JS object lives in the Host ([`JsStreams`]) and is
     /// reached by `id` from completions run on the isolate thread.
-    pub(crate) struct JsStream {
+    pub struct JsStream {
         id: u32,
         completions: CompletionQueue,
         read: RefCell<Slot<Result<Vec<u8>, JsStreamError>>>,
@@ -485,7 +485,7 @@ mod js {
     }
 
     /// A duck-typed stream as the Host keeps it.
-    pub(crate) struct JsEntry {
+    pub struct JsEntry {
         object: v8::Global<v8::Object>,
         context: v8::Global<v8::Context>,
         runtime: u32,
@@ -496,18 +496,18 @@ mod js {
 
     /// The Host's duck-typed streams, by an id that never reaches JS.
     #[derive(Default)]
-    pub(crate) struct JsStreams {
+    pub struct JsStreams {
         entries: BTreeMap<u32, JsEntry>,
         next: u32,
     }
 
     impl JsStreams {
         /// Forgets the streams of a runtime that is closing.
-        pub(crate) fn drop_runtime(&mut self, runtime: u32) {
+        pub fn drop_runtime(&mut self, runtime: u32) {
             self.entries.retain(|_, entry| entry.runtime != runtime);
         }
 
-        pub(crate) fn clear(&mut self) {
+        pub fn clear(&mut self) {
             self.entries.clear();
         }
     }
@@ -529,7 +529,7 @@ mod js {
     impl JsStream {
         /// Adopts `object` as a stream running on `io`: `TypeError` unless it has `read(length)` or
         /// `readInto(buffer)`, `queued.put(bytes)`, `queued.drained()`, `end(side)` and `close()`.
-        pub(crate) fn adopt<'s>(
+        pub fn adopt<'s>(
             scope: &mut v8::PinScope<'s, '_>,
             object: v8::Local<'s, v8::Object>,
             io: &IoCore,

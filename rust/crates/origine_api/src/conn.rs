@@ -33,21 +33,21 @@ use crate::sub::{EventKind, Flow};
 
 /// What a conn is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Kind {
+pub enum Kind {
     Stream,
     Listener,
     Datagram,
 }
 
 /// The default `queued.limit`: bytes the outbox holds for a slow peer.
-pub(crate) const QUEUE_LIMIT: usize = 1 << 20;
+pub const QUEUE_LIMIT: usize = 1 << 20;
 
 /// The write side of a stream.
 #[derive(Default)]
-pub(crate) struct Outbox {
+pub struct Outbox {
     queue: VecDeque<Vec<u8>>,
     /// Bytes in `queue`.
-    pub(crate) bytes: usize,
+    pub bytes: usize,
     /// A writer task owns the queue.
     writing: bool,
     /// Bytes ever accepted (kernel or queue) and bytes that reached the kernel.
@@ -74,35 +74,35 @@ impl Outbox {
     }
 
     /// Sends (and ends) waiting for their turn.
-    pub(crate) fn waiting(&self) -> usize {
+    pub fn waiting(&self) -> usize {
         (self.next_ticket - self.serving) as usize
     }
 }
 
 /// The state of one descriptor (see the module docs).
-pub(crate) struct Conn {
-    pub(crate) io: Rc<IoCore>,
-    pub(crate) kind: Kind,
+pub struct Conn {
+    pub io: Rc<IoCore>,
+    pub kind: Kind,
     socket: RefCell<Option<Rc<Socket>>>,
-    pub(crate) local: Option<SocketAddr>,
-    pub(crate) peer: Cell<Option<SocketAddr>>,
+    pub local: Option<SocketAddr>,
+    pub peer: Cell<Option<SocketAddr>>,
     closed: Cell<bool>,
     /// Pull-mode operations in flight.
-    pub(crate) pending: Cell<usize>,
+    pub pending: Cell<usize>,
     /// How far each direction is finished: the peer's FIN was seen / reading was ended locally, and the local FIN
     /// was sent. A stream closes itself once both are.
     peer_ended: Cell<bool>,
-    pub(crate) read_ended: Cell<bool>,
+    pub read_ended: Cell<bool>,
     write_ended: Cell<bool>,
-    pub(crate) out: RefCell<Outbox>,
-    pub(crate) limit: Cell<usize>,
+    pub out: RefCell<Outbox>,
+    pub limit: Cell<usize>,
     /// The event side (`sub.rs`).
-    pub(crate) flow: Flow,
+    pub flow: Flow,
 }
 
 impl Conn {
     /// A conn of `io` over `socket`, registered with its runtime so that `io.close()` closes it.
-    pub(crate) fn new(io: &Rc<IoCore>, kind: Kind, socket: Socket) -> Rc<Conn> {
+    pub fn new(io: &Rc<IoCore>, kind: Kind, socket: Socket) -> Rc<Conn> {
         let (local, peer) = socket.addrs();
         let conn = Rc::new(Conn {
             io: Rc::clone(io),
@@ -123,18 +123,18 @@ impl Conn {
         conn
     }
 
-    pub(crate) fn is_closed(&self) -> bool {
+    pub fn is_closed(&self) -> bool {
         self.closed.get()
     }
 
     /// The socket; `BadHandle` once closed.
-    pub(crate) fn socket(&self) -> Result<Rc<Socket>, NativeError> {
+    pub fn socket(&self) -> Result<Rc<Socket>, NativeError> {
         self.socket.borrow().clone().ok_or(NativeError::Errno(errno::BAD_HANDLE))
     }
 
     /// Takes the socket out for another owner (a TLS handshake, an HTTP/2 session): the conn is closed without
     /// touching the descriptor and without events.
-    pub(crate) fn detach(&self) -> Result<Rc<Socket>, NativeError> {
+    pub fn detach(&self) -> Result<Rc<Socket>, NativeError> {
         let socket = self.socket.borrow_mut().take().ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
         self.closed.set(true);
         Ok(socket)
@@ -142,7 +142,7 @@ impl Conn {
 
     /// Whether the conn is a stream nothing is using: no read in flight, nothing queued, no event hub, neither
     /// side ended. What a handover (`tls.connect`, `http.session`) needs.
-    pub(crate) fn idle(&self) -> Result<(), NativeError> {
+    pub fn idle(&self) -> Result<(), NativeError> {
         if self.closed.get() || self.kind != Kind::Stream {
             return Err(NativeError::Errno(errno::BAD_HANDLE));
         }
@@ -157,7 +157,7 @@ impl Conn {
     }
 
     /// Queues an event for the hub, if the conn has one (a pull-mode conn has none).
-    pub(crate) fn push(&self, kind: EventKind) {
+    pub fn push(&self, kind: EventKind) {
         if let Some(hub) = self.flow.hub.get() {
             self.flow.push(&self.io, hub, kind);
         }
@@ -165,7 +165,7 @@ impl Conn {
 
     /// Closes the descriptor now: pending reads end, pending accepts reject `Canceled`, what waits on the outbox
     /// rejects `Canceled`, the event pumps stop and the hub gets its `close`. Idempotent.
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         if self.closed.replace(true) {
             return;
         }
@@ -189,7 +189,7 @@ impl Conn {
     }
 
     /// A failure of the descriptor: the hub gets `error`, then the conn closes.
-    pub(crate) fn fail(&self, code: u32) {
+    pub fn fail(&self, code: u32) {
         self.fail_out(code);
         if !self.closed.get() {
             self.push(EventKind::Error(code));
@@ -200,13 +200,13 @@ impl Conn {
     // ---- lifecycle of a stream ----
 
     /// The peer's FIN was seen.
-    pub(crate) fn peer_end(&self) {
+    pub fn peer_end(&self) {
         self.peer_ended.set(true);
         self.settle();
     }
 
     /// Reading was ended locally.
-    pub(crate) fn end_read(self: &Rc<Conn>) {
+    pub fn end_read(self: &Rc<Conn>) {
         if self.read_ended.replace(true) {
             return;
         }
@@ -258,7 +258,7 @@ impl Conn {
     }
 
     /// The direct lane: one non-blocking write, 0 while the outbox is busy or sends wait.
-    pub(crate) fn direct_write(&self, bytes: &[u8]) -> Result<usize, NativeError> {
+    pub fn direct_write(&self, bytes: &[u8]) -> Result<usize, NativeError> {
         let socket = self.socket()?;
         {
             let out = self.out.borrow();
@@ -337,7 +337,7 @@ impl Conn {
     }
 
     /// `queued.put`: as much as fits under `limit`; 0 while sends wait.
-    pub(crate) fn put(
+    pub fn put(
         self: &Rc<Conn>,
         lp: &Rc<Loop>,
         bytes: &[u8],
@@ -408,7 +408,7 @@ impl Conn {
     }
 
     /// `queued.send`: all of `data` (copied by the caller), in turn, once it fits; resolves when it reached the kernel.
-    pub(crate) async fn send(self: Rc<Conn>, lp: Rc<Loop>, data: Vec<u8>) -> Result<(), NativeError> {
+    pub async fn send(self: Rc<Conn>, lp: Rc<Loop>, data: Vec<u8>) -> Result<(), NativeError> {
         let len = data.len();
         let limit = &self.limit;
         self.turn(|out| out.bytes == 0 || out.bytes + len <= limit.get()).await?;
@@ -419,7 +419,7 @@ impl Conn {
     }
 
     /// `queued.drained()`: resolves once no send waits and everything accepted reached the kernel.
-    pub(crate) async fn drained(self: Rc<Conn>) -> Result<(), NativeError> {
+    pub async fn drained(self: Rc<Conn>) -> Result<(), NativeError> {
         if self.closed.get() {
             return Err(NativeError::Errno(errno::BAD_HANDLE));
         }
@@ -438,7 +438,7 @@ impl Conn {
     }
 
     /// `end('write')`: after what waits, no more writes; resolves once the FIN is out.
-    pub(crate) async fn end_write(self: Rc<Conn>, lp: Rc<Loop>) -> Result<(), NativeError> {
+    pub async fn end_write(self: Rc<Conn>, lp: Rc<Loop>) -> Result<(), NativeError> {
         self.turn(|_| true).await?;
         let started = {
             let mut out = self.out.borrow_mut();
@@ -534,10 +534,10 @@ async fn write_pump(socket: Rc<Socket>, lp: Rc<Loop>, conn: Rc<Conn>) {
 }
 
 /// Counts a pull-mode operation for as long as it lives.
-pub(crate) struct Busy(Rc<Conn>);
+pub struct Busy(Rc<Conn>);
 
 impl Busy {
-    pub(crate) fn new(conn: &Rc<Conn>) -> Busy {
+    pub fn new(conn: &Rc<Conn>) -> Busy {
         conn.pending.set(conn.pending.get() + 1);
         Busy(Rc::clone(conn))
     }
@@ -551,26 +551,26 @@ impl Drop for Busy {
 
 /// The conn behind one guest object. A transfer (`pulling()`, `toEvented()`, a TLS handshake) takes it out, and the
 /// object answers `BadHandle` from then on; so does `close()`.
-pub(crate) struct Front(RefCell<Option<Rc<Conn>>>);
+pub struct Front(RefCell<Option<Rc<Conn>>>);
 
 impl Front {
-    pub(crate) fn new(conn: Rc<Conn>) -> Front {
+    pub fn new(conn: Rc<Conn>) -> Front {
         Front(RefCell::new(Some(conn)))
     }
 
     /// The live conn; `BadHandle` once consumed or closed.
-    pub(crate) fn get(&self) -> Result<Rc<Conn>, NativeError> {
+    pub fn get(&self) -> Result<Rc<Conn>, NativeError> {
         self.0.borrow().clone().filter(|conn| !conn.is_closed()).ok_or(NativeError::Errno(errno::BAD_HANDLE))
     }
 
     /// The conn, closed or not; `BadHandle` once consumed. What `pause`/`resume` need: a conn that failed while paused
     /// still holds its `error` and `close` events back until `resume`.
-    pub(crate) fn conn(&self) -> Result<Rc<Conn>, NativeError> {
+    pub fn conn(&self) -> Result<Rc<Conn>, NativeError> {
         self.0.borrow().clone().ok_or(NativeError::Errno(errno::BAD_HANDLE))
     }
 
     /// Takes the live conn out after `check` accepted it.
-    pub(crate) fn take(&self, check: impl FnOnce(&Conn) -> Result<(), NativeError>) -> Result<Rc<Conn>, NativeError> {
+    pub fn take(&self, check: impl FnOnce(&Conn) -> Result<(), NativeError>) -> Result<Rc<Conn>, NativeError> {
         let conn = self.get()?;
         check(&conn)?;
         self.0.borrow_mut().take();
@@ -578,7 +578,7 @@ impl Front {
     }
 
     /// Closes the conn (if it is still this object's) and lets go of it.
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         let taken = self.0.borrow_mut().take();
         if let Some(conn) = taken {
             conn.flow.released.set(true);
@@ -587,15 +587,15 @@ impl Front {
     }
 
     /// Whether the object no longer fronts an open conn of an open runtime.
-    pub(crate) fn closed(&self, host: &crate::HostState) -> bool {
+    pub fn closed(&self, host: &crate::HostState) -> bool {
         self.get().map_or(true, |conn| !conn.io.open(host))
     }
 
-    pub(crate) fn local_addr(&self) -> Result<crate::net::SockAddr, NativeError> {
+    pub fn local_addr(&self) -> Result<crate::net::SockAddr, NativeError> {
         self.get()?.local.map(crate::net::SockAddr).ok_or(NativeError::Errno(errno::NOT_CONNECTED))
     }
 
-    pub(crate) fn peer_addr(&self) -> Result<crate::net::SockAddr, NativeError> {
+    pub fn peer_addr(&self) -> Result<crate::net::SockAddr, NativeError> {
         self.get()?.peer.get().map(crate::net::SockAddr).ok_or(NativeError::Errno(errno::NOT_CONNECTED))
     }
 }

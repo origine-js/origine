@@ -1,0 +1,39 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//build:extensions.bzl", "if_ext")
+load("//build/bazel:opt.bzl", "rust_opt")
+load("//build/bazel:rust_dependencies.bzl", "registry_deps")
+
+# `api.dns` (hickory-proto codec and our resolver); built only when the `dns` extension is. Cargo features `tls`
+# and `http` come from //build/bazel/settings.
+rust_library(
+    name = "dns",
+    lint_config = "//rust:lints",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "origine_ext_dns",
+    crate_root = "src/lib.rs",
+    rustc_flags = rust_opt("origine_ext_dns"),
+    crate_features = if_ext("tls", ["tls"]) + if_ext("http", ["http"]),
+    deps = [
+        "//lib/v8_zig/rusty_v8:v8",
+        "//rust/crates/ext/runtime",
+        "//rust/crates/origine_api",
+        "//rust/crates/origine_api_core",
+        "//rust/crates/origine_dns",
+        "//rust/crates/origine_ext",
+        "//rust/crates/origine_io",
+        "//rust/crates/origine_transport",
+    ] + if_ext("tls", ["//rust/crates/origine_tls"]) + if_ext("http", ["//rust/crates/origine_h2"]) + registry_deps("origine_ext_dns"),
+    proc_macro_deps = ["//rust/crates/origine_api_macros"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+# Lint-only, as for origine_ext.
+rust_test(
+    name = "dns_test",
+    lint_config = "//rust:lints",
+    crate = ":dns",
+    crate_features = if_ext("tls", ["tls"]) + if_ext("http", ["http"]),
+    tags = ["manual"],
+)

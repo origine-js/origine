@@ -51,13 +51,13 @@ impl Conn {
 
 /// The Host's HTTP/2 sessions. Ids are never reused while the table lives.
 #[derive(Default)]
-pub(crate) struct Sessions {
+pub struct Sessions {
     next: u32,
     conns: BTreeMap<u32, Rc<Conn>>,
 }
 
 impl Sessions {
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         for conn in std::mem::take(&mut self.conns).into_values() {
             conn.abort.abort();
             conn.under.shutdown();
@@ -74,7 +74,7 @@ impl Sessions {
 
 // ---- errors ----
 
-pub(crate) fn h2_error(e: H2Error) -> NativeError {
+pub fn h2_error(e: H2Error) -> NativeError {
     let detailed = |code: u32, subject: String| NativeError::Errno(code).with_subject(subject);
     match e {
         H2Error::InvalidField(m) => detailed(errno::INVALID_INPUT, m),
@@ -91,7 +91,7 @@ pub(crate) fn h2_error(e: H2Error) -> NativeError {
     }
 }
 
-pub(crate) fn conn_error(e: ConnError) -> NativeError {
+pub fn conn_error(e: ConnError) -> NativeError {
     match e {
         ConnError::Transport(kind, message) => NativeError::from(io::Error::new(kind, message.clone())).with_subject(message),
         ConnError::Protocol(e) => h2_error(e),
@@ -414,14 +414,14 @@ fn http_release(host: &mut HostState, key: ScopeKey, session: u32, stream: u32) 
 
 /// The http extension's state of one Host.
 #[derive(Default)]
-pub(crate) struct HttpState {
-    pub(crate) sessions: Sessions,
+pub struct HttpState {
+    pub sessions: Sessions,
     /// The handlers of the event-mode HTTP/2 sessions (`h2.rs`), by an id that never reaches JS.
-    pub(crate) h2_hubs: BTreeMap<u32, crate::h2::H2Hub>,
-    pub(crate) next_h2_hub: u32,
+    pub h2_hubs: BTreeMap<u32, crate::h2::H2Hub>,
+    pub next_h2_hub: u32,
 }
 
-pub(crate) trait HttpHost {
+pub trait HttpHost {
     /// The http extension's state.
     fn http(&self) -> &HttpState;
     /// The http extension's state, mutably.

@@ -27,7 +27,7 @@ const MAX_READ: f64 = (1u64 << 28) as f64;
 
 /// `{ queued?: { limit } }` of `pulling()` / `evented()`.
 #[derive(FromJs)]
-pub(crate) struct ShapeOptions {
+pub struct ShapeOptions {
     queued: Option<QueuedOptions>,
 }
 
@@ -46,7 +46,7 @@ fn limit_of(options: Option<ShapeOptions>) -> Result<Option<usize>, NativeError>
 }
 
 /// A promise already resolved with `undefined`.
-pub(crate) fn resolved<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+pub fn resolved<'s>(scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     let resolver = v8::PromiseResolver::new(scope).ok_or(NativeError::Errno(errno::UNEXPECTED))?;
     let undefined = v8::undefined(scope).into();
     resolver.resolve(scope, undefined);
@@ -92,7 +92,7 @@ fn make_event<'s>(scope: &mut v8::PinScope<'s, '_>, conn: Rc<Conn>) -> Result<v8
 // The TCP classes here and the TLS classes of `tls.rs` have the same members over a `Front`; these are their bodies.
 
 /// `pulling(options)` of an unshaped stream: consumes it.
-pub(crate) fn pulling<'s>(
+pub fn pulling<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     front: &Front,
     options: Option<ShapeOptions>,
@@ -106,7 +106,7 @@ pub(crate) fn pulling<'s>(
 }
 
 /// `evented(options)` of an unshaped stream: consumes it.
-pub(crate) fn evented<'s>(
+pub fn evented<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     front: &Front,
     options: Option<ShapeOptions>,
@@ -120,14 +120,14 @@ pub(crate) fn evented<'s>(
 }
 
 /// `close()`: frees the descriptor now; an already resolved promise.
-pub(crate) fn close<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+pub fn close<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     front.close();
     resolved(scope)
 }
 
 /// `end(side)`: 'write', 'read' or 'both'.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     Write,
     Read,
     Both,
@@ -145,7 +145,7 @@ impl<'s> FromJs<'s> for Side {
 }
 
 /// `end(side)` of a shaped stream (see `types/net.d.ts`).
-pub(crate) fn end(
+pub fn end(
     host: &mut HostState,
     front: &Front,
     side: Side,
@@ -167,7 +167,7 @@ pub(crate) fn end(
 }
 
 /// `read(length)` of a pull stream: a `Uint8Array` of 1 to `length` bytes (allocated), empty at end of stream.
-pub(crate) fn read(
+pub fn read(
     scope: &mut v8::PinScope<'_, '_>,
     front: &Front,
     length: f64,
@@ -197,7 +197,7 @@ pub(crate) fn read(
 }
 
 /// `readInto(buffer)` of a pull stream: one read straight into `buffer` (detached while it runs).
-pub(crate) fn read_into<'s>(
+pub fn read_into<'s>(
     host: &mut HostState,
     front: &Front,
     buffer: ArrayBufferArg<'s>,
@@ -230,7 +230,7 @@ pub(crate) fn read_into<'s>(
 }
 
 /// `readCopy(buffer)` of a pull stream: one read into `buffer` by copy; the byte count, 0 at end of stream.
-pub(crate) fn read_copy<'s>(
+pub fn read_copy<'s>(
     host: &mut HostState,
     front: &Front,
     buffer: ArrayBufferArg<'s>,
@@ -265,13 +265,13 @@ pub(crate) fn read_copy<'s>(
 }
 
 /// `toEvented()` of a pull stream: consumes it. `WouldBlock` while a read is pending.
-pub(crate) fn to_evented<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+pub fn to_evented<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     let conn = front.take(|conn| if conn.pending.get() > 0 { Err(NativeError::Errno(errno::WOULD_BLOCK)) } else { Ok(()) })?;
     make_event(scope, conn)
 }
 
 /// `toPulling()` of an event stream: consumes it. `Unsupported` once a `data` handler started the flow.
-pub(crate) fn to_pulling<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+pub fn to_pulling<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     let conn = front.get()?;
     sub::unsubscribe(host_mut(scope)?, &conn)?;
     let conn = front.take(|_| Ok(()))?;
@@ -279,7 +279,7 @@ pub(crate) fn to_pulling<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) ->
 }
 
 /// `register(event, handler)` of an event object: returns a `Registration`.
-pub(crate) fn register<'s>(
+pub fn register<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     front: &Front,
     event: &str,
@@ -290,20 +290,20 @@ pub(crate) fn register<'s>(
 }
 
 /// `pause()` (`paused` true) or `resume()` of an event object.
-pub(crate) fn set_paused(scope: &mut v8::PinScope<'_, '_>, front: &Front, paused: bool) -> Result<(), NativeError> {
+pub fn set_paused(scope: &mut v8::PinScope<'_, '_>, front: &Front, paused: bool) -> Result<(), NativeError> {
     sub::set_paused(scope, &front.conn()?, paused)
 }
 
 /// `paused` of an event object.
-pub(crate) fn paused(front: &Front) -> Result<bool, NativeError> {
+pub fn paused(front: &Front) -> Result<bool, NativeError> {
     Ok(front.conn()?.flow.paused())
 }
 
 /// A connected stream that flows nothing yet (`io.tcp.connect`, an accepted connection).
-pub(crate) struct TcpStreamUnshaped(pub(crate) Front);
+pub struct TcpStreamUnshaped(pub Front);
 
 impl TcpStreamUnshaped {
-    pub(crate) fn new(conn: Rc<Conn>) -> TcpStreamUnshaped {
+    pub fn new(conn: Rc<Conn>) -> TcpStreamUnshaped {
         TcpStreamUnshaped(Front::new(conn))
     }
 }
@@ -349,7 +349,7 @@ impl TcpStreamUnshaped {
 }
 
 /// A stream read with promises: `read`, `readInto`, `readCopy`.
-pub(crate) struct PullTcpStream(Front);
+pub struct PullTcpStream(Front);
 
 #[class(path = "net.PullTcpStream", side_effect = "any")]
 impl PullTcpStream {
@@ -424,16 +424,16 @@ impl PullTcpStream {
 }
 
 /// A stream that pushes events to handlers held natively.
-pub(crate) struct EventTcpStream(Front);
+pub struct EventTcpStream(Front);
 
 impl PullTcpStream {
-    pub(crate) fn front(&self) -> &Front {
+    pub fn front(&self) -> &Front {
         &self.0
     }
 }
 
 impl EventTcpStream {
-    pub(crate) fn front(&self) -> &Front {
+    pub fn front(&self) -> &Front {
         &self.0
     }
 }
@@ -500,7 +500,7 @@ impl EventTcpStream {
 }
 
 /// `stream.queued`: the send queue. Its bytes leave in call order, before `direct`'s.
-pub(crate) struct SendQueue(Rc<Conn>);
+pub struct SendQueue(Rc<Conn>);
 
 /// `limit` as a positive safe integer.
 fn positive(value: f64) -> Result<usize, NativeError> {
@@ -576,7 +576,7 @@ impl SendQueue {
 }
 
 /// `stream.direct`: one non-blocking write with no copy; never overtakes `queued`.
-pub(crate) struct Direct(Rc<Conn>);
+pub struct Direct(Rc<Conn>);
 
 #[class(path = "net.Direct", side_effect = "any")]
 impl Direct {
@@ -588,7 +588,7 @@ impl Direct {
 }
 
 /// The `data` event of an `EventTcpStream`, reused for every chunk: valid while its handlers run.
-pub(crate) struct DataEvent(pub(crate) Rc<Conn>);
+pub struct DataEvent(pub Rc<Conn>);
 
 #[class(path = "net.DataEvent", side_effect = "any")]
 impl DataEvent {
@@ -627,11 +627,11 @@ fn net_release(buffer: v8::Local<'_, v8::Value>) -> Result<(), NativeError> {
 }
 
 /// What `register` returns.
-pub(crate) struct Registration {
-    pub(crate) conn: Rc<Conn>,
-    pub(crate) hub: u32,
-    pub(crate) entry: u64,
-    pub(crate) flows: bool,
+pub struct Registration {
+    pub conn: Rc<Conn>,
+    pub hub: u32,
+    pub entry: u64,
+    pub flows: bool,
 }
 
 #[class(path = "net.Registration", side_effect = "any")]
@@ -645,7 +645,7 @@ impl Registration {
 // ---- listeners ----
 
 /// A listening socket that accepts nothing yet (`io.tcp.listen`).
-pub(crate) struct TcpListenerUnshaped(pub(crate) Front);
+pub struct TcpListenerUnshaped(pub Front);
 
 #[class(path = "net.TcpListenerUnshaped", side_effect = "any")]
 impl TcpListenerUnshaped {
@@ -676,7 +676,7 @@ impl TcpListenerUnshaped {
 }
 
 /// A listener whose connections are awaited.
-pub(crate) struct PullTcpListener(Front);
+pub struct PullTcpListener(Front);
 
 #[class(path = "net.PullTcpListener", side_effect = "any")]
 impl PullTcpListener {
@@ -738,7 +738,7 @@ impl PullTcpListener {
 }
 
 /// A listener that emits `connection` events (an unshaped stream each).
-pub(crate) struct EventTcpListener(Front);
+pub struct EventTcpListener(Front);
 
 #[class(path = "net.EventTcpListener", side_effect = "any")]
 impl EventTcpListener {

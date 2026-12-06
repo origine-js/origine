@@ -1,6 +1,6 @@
 # `origine:@std/net`: `IpAddr` and `SocketAddr`
 
-Plain value types for network addresses, in Rust's vocabulary (camelCase). They hold no authority: parsing, printing and classifying an address opens nothing, so they are a std module and not a capability. `api.dns` takes and returns these very instances (`DnsServer` servers, `Resolver.lookup`); it does not re-export them. Source: [glue/addr.js](../glue/addr.js) (the classes), [std/net.js](../std/net.js) (the module).
+Plain value types for network addresses, in Rust's vocabulary (camelCase). They hold no authority: parsing, printing and classifying an address opens nothing, so they are a std module and not a capability. `api.dns` takes and returns these very instances (`DnsServer` servers, `Resolver.lookup`); it does not re-export them. Source: [glue/addr.js](../glue/addr.js) (the classes), [std/net.js](../../ext/io/std/net.js) (the module).
 
 ```js
 import { IpAddr, SocketAddr } from 'origine:@std/net';

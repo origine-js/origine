@@ -1,7 +1,7 @@
 //! `api.io` and `api.net`.
 const std = @import("std");
 const ext = @import("../ext.zig");
-const std_net = @import("../../api/std/net.zig");
+const std_net = @import("std/net.zig");
 const host_api = @import("../../api/host.zig");
 const Host = host_api.Host;
 

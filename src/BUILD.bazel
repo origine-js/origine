@@ -128,7 +128,7 @@ zig_library(
     name = "managed",
     main = "managed.zig",
     srcs = glob(["managed/**/*.zig", "api/**/*.zig", "repl/**/*.zig", "fs_light/**/*.zig", "ext/**/*.zig", "api.zig", "repl.zig"]),
-    extra_srcs = glob(["js/**/*.js", "repl/**/*.js"]),
+    extra_srcs = glob(["js/**/*.js", "repl/**/*.js", "ext/**/*.js"]),
     import_name = "@managed",
     zigopts = zig_opt("managed"),
     deps = [

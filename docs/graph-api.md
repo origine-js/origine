@@ -8,7 +8,7 @@ All of it is implemented except what the last row lists. Tests: `src/tests/manag
 
 | Part | State |
 |---|---|
-| `origine:@std/graph/*`: sources, recipes, resolver layers, `ImportHandler` (hooks, maker, cache), `ImportHook` verdicts, providers, caches; `origine:@std/transformer/oxc` descriptors | JS validation and JS class instances, snapshot-safe (`src/js/std/graph/`). |
+| `origine:@std/graph/*`: sources, recipes, resolver layers, `ImportHandler` (hooks, maker, cache), `ImportHook` verdicts, providers, caches; `origine:@std/transformer/oxc` descriptors | JS validation and JS class instances, snapshot-safe (`src/ext/graph/std/`). |
 | `api.graph` (`root`, `create`), `graph.declare(recipe)`, `ModuleReference` (an inert ticket); the graph's `declare`, `load`, `requests`, `evaluate`, `exports`, `release` | `src/api/graph.zig`, `src/api/context.zig`, `src/js/glue/graph.js`. |
 | `api.context` (`create`, `import`, `references`, `close`, preload) | Replaces `api.scope`, which is gone. |
 | Async or layered resolution in `ModuleMap` | `Resolver.resolve_async`, `Runtime.completeResolve` (`src/managed/module_map.zig`). |

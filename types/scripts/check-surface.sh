@@ -2,12 +2,13 @@
 # Fails when the runtime has a public name the declarations lack. It cannot prove the signatures
 # right (the type tests and review do that); it catches a name added to the JS and forgotten here.
 #
-# Compared: the exports of each std module (src/js/std/*.js) with the `declare module` file, the
+# Compared: the exports of each std module (src/js/std/*.js and src/ext/*/std/*.js) with the `declare module` file, the
 # methods of Dir/File and the keys of `ops` (std/io.js), the fs operation names (glue/fs.js), the
 # members of the net classes (glue/net.js), and the keys of the api.* capabilities.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 js=$here/../src/js
+ext=$here/../src/ext
 status=0
 
 # missing <what> <declaration file> <name>...: report each name not mentioned as a whole word.
@@ -38,7 +39,7 @@ missing "origine:@std/dns/presets export" "$here/std/dns-presets.d.ts" $(exports
 missing "origine:@std/transformer/oxc export" "$here/std/transformer-oxc.d.ts" $(exports_of "$js/std/transformer/oxc.js")
 for mod in module import resolve resolve/layers providers cache; do
     # shellcheck disable=SC2046
-    missing "origine:@std/graph/$mod export" "$here/std/graph.d.ts" $(exports_of "$js/std/graph/$mod.js")
+    missing "origine:@std/graph/$mod export" "$here/std/graph.d.ts" $(exports_of "$ext/graph/std/$mod.js")
 done
 
 # Dir / File methods and the `ops` object.

@@ -54,7 +54,7 @@ check: check-contracts check-rust check-format check-types check-size
 
 oxlint := "oxlint@1.89.0"
 oxfmt := "oxfmt@0.74.0"
-js_paths := "bench examples src/js src/repl"
+js_paths := "bench examples src/js src/ext src/repl"
 typescript := "typescript@7.0.2"
 tsc := typescript
 

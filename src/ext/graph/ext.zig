@@ -6,9 +6,9 @@ const func = binding.func;
 const host_api = @import("../../api/host.zig");
 const ScopeState = host_api.ScopeState;
 const Host = host_api.Host;
-const graph_api = @import("../../api/graph.zig");
-const context_api = @import("../../api/context.zig");
-const std_graph = @import("../../api/std/graph.zig");
+const graph_api = @import("graph.zig");
+const context_api = @import("context.zig");
+const std_graph = @import("std/graph.zig");
 
 const std_modules = std_graph.modules();
 

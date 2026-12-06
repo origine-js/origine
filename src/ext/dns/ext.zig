@@ -1,6 +1,6 @@
 //! `api.dns` and the resolver presets.
 const ext = @import("../ext.zig");
-const std_dns = @import("../../api/std/dns.zig");
+const std_dns = @import("std/dns.zig");
 const host_api = @import("../../api/host.zig");
 const Host = host_api.Host;
 

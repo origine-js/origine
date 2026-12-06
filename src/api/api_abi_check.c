@@ -31,14 +31,9 @@ _Static_assert(offsetof(origine_api_native, callback) == 8, "origine_api_native.
 _Static_assert(_Generic((((origine_api_native *)0)->callback), void (*)(const void *): 1, default: 0), "origine_api_native.callback: type");
 _Static_assert(offsetof(origine_api_native, side_effect) == 16, "origine_api_native.side_effect: offset");
 _Static_assert(_Generic((((origine_api_native *)0)->side_effect), uint32_t: 1, default: 0), "origine_api_native.side_effect: type");
-_Static_assert(offsetof(origine_api_native, needs) == 20, "origine_api_native.needs: offset");
-_Static_assert(_Generic((((origine_api_native *)0)->needs), uint32_t: 1, default: 0), "origine_api_native.needs: type");
 _Static_assert(ORIGINE_API_SIDE_NONE == 0, "ORIGINE_API_SIDE_");
 _Static_assert(ORIGINE_API_SIDE_RECEIVER == 1, "ORIGINE_API_SIDE_");
 _Static_assert(ORIGINE_API_SIDE_ANY == 2, "ORIGINE_API_SIDE_");
-_Static_assert(ORIGINE_API_NEEDS_NONE == 0, "ORIGINE_API_NEEDS_");
-_Static_assert(ORIGINE_API_NEEDS_RUNTIME == 1, "ORIGINE_API_NEEDS_");
-_Static_assert(ORIGINE_API_NEEDS_ASYNC_FS == 2, "ORIGINE_API_NEEDS_");
 size_t origine_api_natives_count(void);
 int origine_api_natives_get(size_t, origine_api_native *);
 bool origine_api_attach_isolate(void *);

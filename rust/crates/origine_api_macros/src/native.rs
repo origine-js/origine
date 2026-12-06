@@ -14,8 +14,6 @@ struct Options {
     promise: bool,
     /// The guest-visible name, `namespace.name` (`fsAsync.openFile`).
     path: String,
-    /// `Needs` variant name.
-    needs: &'static str,
 }
 
 /// The string literal of `name = "..."`; `hint` is the error when it is not one.
@@ -37,16 +35,6 @@ pub(crate) fn side_effect_of(nv: &syn::MetaNameValue) -> Result<&'static str> {
     }
 }
 
-/// `needs = "runtime" | "async_fs"` as its `Needs` variant name.
-pub(crate) fn needs_of(nv: &syn::MetaNameValue) -> Result<&'static str> {
-    let text = string_of(nv, "needs must be a string: \"runtime\" or \"async_fs\"")?;
-    match text.value().as_str() {
-        "runtime" => Ok("Runtime"),
-        "async_fs" => Ok("AsyncFs"),
-        _ => Err(syn::Error::new(text.span(), "needs must be \"runtime\" or \"async_fs\"")),
-    }
-}
-
 /// `path = "namespace.name"`, checked.
 pub(crate) fn path_of(nv: &syn::MetaNameValue, example: &str) -> Result<String> {
     let text = string_of(nv, &format!("path must be a string such as \"{example}\""))?;
@@ -60,17 +48,16 @@ pub(crate) fn path_of(nv: &syn::MetaNameValue, example: &str) -> Result<String> 
 
 fn parse_options(attr: TokenStream) -> Result<Options> {
     let metas = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(attr)?;
-    let (mut side_effect, mut promise, mut path, mut needs) = (None, false, None, "None");
+    let (mut side_effect, mut promise, mut path) = (None, false, None);
     for meta in &metas {
         match meta {
             Meta::NameValue(nv) if nv.path.is_ident("side_effect") => side_effect = Some(side_effect_of(nv)?),
             Meta::Path(path) if path.is_ident("promise") => promise = true,
             Meta::NameValue(nv) if nv.path.is_ident("path") => path = Some(path_of(nv, "fsAsync.openFile")?),
-            Meta::NameValue(nv) if nv.path.is_ident("needs") => needs = needs_of(nv)?,
             other => {
                 return Err(syn::Error::new(
                     other.span(),
-                    "expected `side_effect = \"...\"`, `path = \"...\"`, `needs = \"...\"` or `promise`",
+                    "expected `side_effect = \"...\"`, `path = \"...\"` or `promise`",
                 ));
             }
         }
@@ -87,7 +74,7 @@ fn parse_options(attr: TokenStream) -> Result<Options> {
             "#[native] needs a path: #[native(path = \"namespace.name\", ..)], the name the guest sees in `native`",
         )
     })?;
-    Ok(Options { side_effect, promise, path, needs })
+    Ok(Options { side_effect, promise, path })
 }
 
 /// How a parameter is supplied.
@@ -287,7 +274,6 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
 
     let safety_doc = "Only V8 may call this, as a function callback; `info` must be the pointer V8 passed.";
     let path = &options.path;
-    let needs = format_ident!("{}", options.needs);
 
     Ok(quote! {
         #func
@@ -311,7 +297,6 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
             callback: #raw,
             side_effect: ::origine_api::native::SideEffect::#side_effect,
             path: #path,
-            needs: ::origine_api::native::Needs::#needs,
         };
     })
 }
@@ -343,9 +328,8 @@ mod tests {
 
     #[test]
     fn host_and_scope_params_are_injected() {
-        let out = text(quote!(side_effect = "none", path = "t.f", needs = "runtime"), quote! { fn f(host: &mut HostState, x: u32) {} });
+        let out = text(quote!(side_effect = "none", path = "t.f"), quote! { fn f(host: &mut HostState, x: u32) {} });
         assert!(out.contains("native :: host_mut (scope)"), "{out}");
-        assert!(out.contains("Needs :: Runtime"), "{out}");
         let out = text(quote!(side_effect = "none", path = "t.f"), quote! { fn f(host: &HostState) {} });
         assert!(out.contains("native :: host_ref (scope)"), "{out}");
         let out = text(quote!(side_effect = "none", path = "t.f"), quote! { fn f(scope: &mut v8::PinScope<'_, '_>, x: u32) {} });
@@ -384,7 +368,6 @@ mod tests {
         assert!(error(quote!(path = "t.f"), f.clone()).contains("explicit side_effect"));
         assert!(error(quote!(side_effect = "none"), f.clone()).contains("needs a path"));
         assert!(error(quote!(side_effect = "none", path = "nodot"), f.clone()).contains("namespace.name"));
-        assert!(error(quote!(side_effect = "none", path = "a.b", needs = "x"), f.clone()).contains("needs must be"));
         assert!(error(quote!(side_effect = "sometimes", path = "t.f"), f.clone()).contains("must be"));
         assert!(error(quote!(side_effect = "none", path = "t.f", bogus), f.clone()).contains("expected"));
         assert!(error(quote!(side_effect = "none", path = "t.f", promise), f).contains("returns a future"));

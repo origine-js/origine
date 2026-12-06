@@ -4,26 +4,25 @@
 //! on `proc_macro2` token streams so they can be unit-tested.
 //!
 //! ```ignore
-//! #[native(side_effect = "any", path = "io.create", needs = "runtime")]
+//! #[native(side_effect = "any", path = "io.create")]
 //! fn io_create(host: &mut HostState, opts: Option<IoCreateOpts>) -> Result<IoHandle, NativeError> { .. }
 //!
-//! #[native(side_effect = "none", path = "fsAsync.stat", needs = "async_fs", promise)]
+//! #[native(side_effect = "none", path = "fsAsync.stat", promise)]
 //! fn file_stat(file: FileRef) -> impl Future<Output = io::Result<Stat>> + use<> { .. }
 //! ```
 //!
 //! Attribute arguments: `side_effect = "none" | "receiver" | "any"` (required, like
 //! `binding.func` on the Zig side), `path = "namespace.name"` (required: where the guest finds the native, `native.<namespace>.<name>`;
-//! it also lists the native in the registry Zig iterates, see docs/contracts.md surface B), `needs = "runtime" | "async_fs"`
-//! (register only when the embedder configured an io runtime / async fs), `promise` (the fn returns a
+//! it also lists the native in the registry Zig iterates, see docs/contracts.md surface B), `promise` (the fn returns a
 //! future; the native returns a `Promise`).
 
 //!
-//! `#[class(path = "namespace.ClassName", side_effect = "..", needs = "..")]` on an inherent impl block makes the
+//! `#[class(path = "namespace.ClassName", side_effect = "..")]` on an inherent impl block makes the
 //! type a JS class (`origine_api::class`): `#[static_method]` fns go on the constructor, `&self` fns on the
 //! prototype (`#[method(..)]` for options), `#[getter]` fns are read-only accessors.
 //!
 //! ```ignore
-//! #[class(path = "tls.RootPki", side_effect = "any", needs = "runtime")]
+//! #[class(path = "tls.RootPki", side_effect = "any")]
 //! impl RootPki {
 //!     #[static_method]
 //!     fn bundled() -> RootPki { .. }

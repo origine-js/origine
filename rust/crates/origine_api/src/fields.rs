@@ -46,7 +46,7 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-#[class(path = "http.HeaderList", side_effect = "any", needs = "runtime")]
+#[class(path = "http.HeaderList", side_effect = "any")]
 impl HeaderList {
     /// A new list of `pairs` (`[name, value]`, in order; an empty array for an empty list). `InvalidInput` for a
     /// field `put` would refuse.

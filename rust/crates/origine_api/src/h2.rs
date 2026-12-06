@@ -228,7 +228,7 @@ fn session<'s>(
 }
 
 /// `native.http.h2Client(stream, options)`: a client session over `stream` (see the module docs).
-#[native(side_effect = "any", path = "http.h2Client", needs = "runtime")]
+#[native(side_effect = "any", path = "http.h2Client")]
 fn h2_client<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: StreamArg<'s>,
@@ -238,7 +238,7 @@ fn h2_client<'s>(
 }
 
 /// `native.http.h2Server(stream, options)`: a server session over `stream`.
-#[native(side_effect = "any", path = "http.h2Server", needs = "runtime")]
+#[native(side_effect = "any", path = "http.h2Server")]
 fn h2_server<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: StreamArg<'s>,
@@ -251,7 +251,7 @@ fn h2_server<'s>(
 const LEASE: &str = "origine:http.lease";
 
 /// `native.http.link(lease)`: `lease(arrayBuffer)` makes the `Lease` a DATA event carries. Called once per realm.
-#[native(side_effect = "any", path = "http.link", needs = "runtime")]
+#[native(side_effect = "any", path = "http.link")]
 fn http_link<'s>(scope: &mut v8::PinScope<'s, '_>, lease: v8::Local<'s, v8::Function>) -> Result<(), NativeError> {
     let name = v8::String::new(scope, LEASE).ok_or(NativeError::Errno(errno::UNEXPECTED))?;
     let key = v8::Private::for_api(scope, Some(name));
@@ -543,7 +543,7 @@ impl H2SessionUnshaped {
     }
 }
 
-#[class(path = "http.H2SessionUnshaped", side_effect = "any", needs = "runtime")]
+#[class(path = "http.H2SessionUnshaped", side_effect = "any")]
 impl H2SessionUnshaped {
     /// Consumes this object: a `PullH2Session`, flowing.
     fn pulling(&self, host: &mut HostState) -> Result<PullH2Session, NativeError> {
@@ -587,7 +587,7 @@ impl H2SessionUnshaped {
 /// A session read with promises: `next()`.
 pub(crate) struct PullH2Session(Rc<H2Core>);
 
-#[class(path = "http.PullH2Session", side_effect = "any", needs = "runtime")]
+#[class(path = "http.PullH2Session", side_effect = "any")]
 impl PullH2Session {
     /// The next frame event, `undefined` once the session is over; rejects once with the failure of a session
     /// that failed.
@@ -757,7 +757,7 @@ impl PullH2Session {
 /// A session that calls handlers held natively.
 pub(crate) struct EventH2Session(Rc<H2Core>);
 
-#[class(path = "http.EventH2Session", side_effect = "any", needs = "runtime")]
+#[class(path = "http.EventH2Session", side_effect = "any")]
 impl EventH2Session {
     /// Subscribes `handler` to a frame event type (`headers`, `data`, ..., `closed`), `error` or `close`; returns an
     /// `H2Registration`.
@@ -1126,7 +1126,7 @@ pub(crate) struct H2Registration {
     entry: u64,
 }
 
-#[class(path = "http.H2Registration", side_effect = "any", needs = "runtime")]
+#[class(path = "http.H2Registration", side_effect = "any")]
 impl H2Registration {
     /// Removes the handler; `true` if it was registered.
     fn unregister(&self, host: &mut HostState) -> bool {

@@ -183,7 +183,7 @@ fn api_abi(header: &str, output: &str) {
         .expect("bindgen failed");
     let mut code = bindings.to_string();
     // The header uses the enums as `uint32_t` fields.
-    for name in ["origine_api_side_effect", "origine_api_needs"] {
+    for name in ["origine_api_side_effect"] {
         let from = format!("pub type {name} = ::core::ffi::c_uint;");
         assert!(code.contains(&from), "bindgen output changed: {from}");
         code = code.replace(&from, &format!("pub type {name} = u32;"));

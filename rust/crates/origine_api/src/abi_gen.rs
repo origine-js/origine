@@ -27,10 +27,6 @@ pub const ORIGINE_API_SIDE_NONE: origine_api_side_effect = 0;
 pub const ORIGINE_API_SIDE_RECEIVER: origine_api_side_effect = 1;
 pub const ORIGINE_API_SIDE_ANY: origine_api_side_effect = 2;
 pub type origine_api_side_effect = u32;
-pub const ORIGINE_API_NEEDS_NONE: origine_api_needs = 0;
-pub const ORIGINE_API_NEEDS_RUNTIME: origine_api_needs = 1;
-pub const ORIGINE_API_NEEDS_ASYNC_FS: origine_api_needs = 2;
-pub type origine_api_needs = u32;
 pub type origine_api_callback = ::core::option::Option<unsafe extern "C" fn(info: *const ::core::ffi::c_void)>;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -38,7 +34,6 @@ pub struct origine_api_native {
     pub path: *const ::core::ffi::c_char,
     pub callback: origine_api_callback,
     pub side_effect: u32,
-    pub needs: u32,
 }
 impl Default for origine_api_native {
     fn default() -> Self {

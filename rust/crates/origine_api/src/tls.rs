@@ -78,7 +78,7 @@ pub(crate) fn tls_error_of(e: &TlsError) -> NativeError {
 /// The authorities a peer is checked against (`api.tls.RootPki`).
 pub(crate) struct RootPki(Releasable<origine_tls::RootPki>);
 
-#[class(path = "tls.RootPki", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.RootPki", side_effect = "any")]
 impl RootPki {
     /// The Mozilla roots compiled into the binary.
     #[static_method]
@@ -121,7 +121,7 @@ struct DerIdentity {
 /// A certificate chain with the private key of its leaf (`api.tls.Identity`).
 pub(crate) struct Identity(Releasable<origine_tls::Identity>);
 
-#[class(path = "tls.Identity", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.Identity", side_effect = "any")]
 impl Identity {
     /// A PEM chain (leaf first) and its PEM private key; `InvalidData` for a bad pair.
     #[static_method(name = "fromPem")]
@@ -145,7 +145,7 @@ impl Identity {
 /// Whether a server asks the client for a certificate (`api.tls.ClientAuth`): the roots it must be issued by.
 pub(crate) struct ClientAuth(Option<origine_tls::RootPki>);
 
-#[class(path = "tls.ClientAuth", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.ClientAuth", side_effect = "any")]
 impl ClientAuth {
     /// Clients are not asked.
     #[static_method]
@@ -169,7 +169,7 @@ struct SessionsOptions {
 /// A client-side resumption cache (`api.tls.TlsSessions`).
 pub(crate) struct TlsSessions(Releasable<origine_tls::TlsSessions>);
 
-#[class(path = "tls.TlsSessions", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.TlsSessions", side_effect = "any")]
 impl TlsSessions {
     /// Remembers at most `limit` (a positive integer) server names.
     #[static_method]
@@ -228,7 +228,7 @@ where
 /// An immutable client configuration (`api.tls.TlsClient`).
 pub(crate) struct TlsClient(Releasable<origine_tls::TlsClient>);
 
-#[class(path = "tls.TlsClient", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.TlsClient", side_effect = "any")]
 impl TlsClient {
     /// Handshakes over `stream` and resolves a `TlsStreamUnshaped` whose bytes are plaintext; `servername` is what the
     /// certificate must be valid for (and the SNI sent). A native stream nothing is using is consumed (a refused call
@@ -257,7 +257,7 @@ impl TlsClient {
 /// An immutable server configuration (`api.tls.TlsServer`).
 pub(crate) struct TlsServer(Releasable<origine_tls::TlsServer>);
 
-#[class(path = "tls.TlsServer", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.TlsServer", side_effect = "any")]
 impl TlsServer {
     /// Handshakes over `stream` as the server; see `TlsClient.connect`.
     #[method(promise)]
@@ -303,7 +303,7 @@ struct ClientConfig<'s> {
 }
 
 /// `native.tls.client({ roots, identity?, alpn?, sessions? })`: a client configuration.
-#[native(side_effect = "any", path = "tls.client", needs = "runtime")]
+#[native(side_effect = "any", path = "tls.client")]
 fn tls_client(options: ClientConfig<'_>) -> Result<TlsClient, NativeError> {
     let identity = options.identity.map(Identity::get).transpose()?;
     let sessions = options.sessions.map(|sessions| sessions.0.get()).transpose()?;
@@ -326,7 +326,7 @@ struct ServerConfig<'s> {
 }
 
 /// `native.tls.server({ identities, clientAuth, alpn? })`: a server configuration; `identities` has at least one.
-#[native(side_effect = "any", path = "tls.server", needs = "runtime")]
+#[native(side_effect = "any", path = "tls.server")]
 fn tls_server(options: ServerConfig<'_>) -> Result<TlsServer, NativeError> {
     if options.identities.is_empty() {
         return Err(ArgError::new(0, "property `identities` to be a non-empty array of Identity").into());
@@ -363,7 +363,7 @@ fn info<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local
 /// A TLS stream that flows nothing yet (what `TlsClient.connect` / `TlsServer.accept` resolve).
 pub(crate) struct TlsStreamUnshaped(pub(crate) Front);
 
-#[class(path = "tls.TlsStreamUnshaped", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.TlsStreamUnshaped", side_effect = "any")]
 impl TlsStreamUnshaped {
     /// Consumes this object: a `PullTlsStream` over the connection.
     fn pulling<'s>(
@@ -411,7 +411,7 @@ impl TlsStreamUnshaped {
 /// A TLS stream read with promises (the members of `PullTcpStream`, plus `info()`).
 pub(crate) struct PullTlsStream(pub(crate) Front);
 
-#[class(path = "tls.PullTlsStream", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.PullTlsStream", side_effect = "any")]
 impl PullTlsStream {
     /// One read: a `Uint8Array` of 1 to `length` bytes (allocated), empty after the peer's `close_notify`.
     #[method(promise)]
@@ -486,7 +486,7 @@ impl PullTlsStream {
 /// A TLS stream that pushes events to handlers held natively (the members of `EventTcpStream`, plus `info()`).
 pub(crate) struct EventTlsStream(pub(crate) Front);
 
-#[class(path = "tls.EventTlsStream", side_effect = "any", needs = "runtime")]
+#[class(path = "tls.EventTlsStream", side_effect = "any")]
 impl EventTlsStream {
     /// Subscribes `handler` to `data`, `end`, `error`, `drain` or `close`; returns a `Registration`.
     fn register<'s>(

@@ -112,7 +112,7 @@ fn table<'s, T: class::Class>(
 /// `native.io.create(opts)`: creates a runtime owned by the calling scope and returns its `Io`. Throws an
 /// OrigineError subclass: `PermissionDenied` at the runtime ceiling, `Unsupported` for a backend the embedder excluded
 /// or the platform lacks; `TypeError` for a bad option.
-#[native(side_effect = "any", path = "io.create", needs = "runtime")]
+#[native(side_effect = "any", path = "io.create")]
 fn io_create<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     key: ScopeKey,
@@ -145,7 +145,7 @@ fn io_create<'s>(
 
 /// `native.io.runtime(io)`: the number of the runtime of `io`, for the glue of `api.fs.requestAsync` (whose natives
 /// take it). `BadHandle` once the runtime is closing.
-#[native(side_effect = "none", path = "io.runtime", needs = "runtime")]
+#[native(side_effect = "none", path = "io.runtime")]
 fn io_runtime(host: &HostState, io: &Io) -> Result<u32, NativeError> {
     io.0.lp(host)?;
     Ok(io.0.runtime)
@@ -156,7 +156,7 @@ const CLOSING: &str = "origine:io.closing";
 
 /// `native.io.link(closing)`: `closing(runtime)` is called when a runtime of this realm starts closing (the glue
 /// tells the async fs, whose grants on it stop being an authority). Called once per realm.
-#[native(side_effect = "any", path = "io.link", needs = "runtime")]
+#[native(side_effect = "any", path = "io.link")]
 fn io_link<'s>(scope: &mut v8::PinScope<'s, '_>, closing: v8::Local<'s, v8::Function>) -> Result<(), NativeError> {
     let name = v8::String::new(scope, CLOSING).ok_or(NativeError::Errno(errno::UNEXPECTED))?;
     let key = v8::Private::for_api(scope, Some(name));
@@ -180,7 +180,7 @@ fn closing_hook(scope: &mut v8::PinScope<'_, '_>, runtime: u32) {
 /// An I/O runtime (`api.io.create`).
 pub(crate) struct Io(pub(crate) Rc<IoCore>);
 
-#[class(path = "io.Io", side_effect = "any", needs = "runtime")]
+#[class(path = "io.Io", side_effect = "any")]
 impl Io {
     /// The backend that runs: what `'auto'` resolved to, never `'auto'`.
     #[getter]
@@ -278,7 +278,7 @@ impl IoTimer {
     }
 }
 
-#[class(path = "io.IoTimer", side_effect = "any", needs = "runtime")]
+#[class(path = "io.IoTimer", side_effect = "any")]
 impl IoTimer {
     /// Monotonic milliseconds since the host was created; not a wall clock.
     fn now(&self, host: &HostState) -> Result<f64, NativeError> {
@@ -316,7 +316,7 @@ pub(crate) struct Timer {
     token: u32,
 }
 
-#[class(path = "io.Timer", side_effect = "any", needs = "runtime")]
+#[class(path = "io.Timer", side_effect = "any")]
 impl Timer {
     /// Cancels the timer (its promise rejects `Canceled`): `true` when it cancelled a pending one, `false` when it
     /// already settled or the runtime is closed.
@@ -337,7 +337,7 @@ impl Timer {
 /// `io.tcp`: TCP listeners and connections. Every address is checked against the network ceiling.
 pub(crate) struct IoTcp(Rc<IoCore>);
 
-#[class(path = "io.IoTcp", side_effect = "any", needs = "runtime")]
+#[class(path = "io.IoTcp", side_effect = "any")]
 impl IoTcp {
     /// Binds and listens on `addr` (port 0 picks one, see `localAddr`), synchronously (`listen` rules).
     fn listen(&self, host: &HostState, addr: SockAddr) -> Result<TcpListenerUnshaped, NativeError> {
@@ -369,7 +369,7 @@ impl IoTcp {
 /// `io.udp`: datagram sockets.
 pub(crate) struct IoUdp(Rc<IoCore>);
 
-#[class(path = "io.IoUdp", side_effect = "any", needs = "runtime")]
+#[class(path = "io.IoUdp", side_effect = "any")]
 impl IoUdp {
     /// Binds a datagram socket to `addr` (port 0 picks one), synchronously (`listen` rules).
     fn bind(&self, host: &HostState, addr: SockAddr) -> Result<UdpSocketUnshaped, NativeError> {

@@ -366,7 +366,6 @@ fn apiAbiCheck(w: *std.Io.Writer) !void {
     try cStruct(w, api.OriginCfg, "origine_api_cfg");
     try cStruct(w, api.Native, "origine_api_native");
     try cEnum(w, api.SideEffect, "ORIGINE_API_SIDE_");
-    try cEnum(w, api.Needs, "ORIGINE_API_NEEDS_");
     try cProto(w, "origine_api_natives_count", api.origine_api_natives_count);
     try cProto(w, "origine_api_natives_get", api.origine_api_natives_get);
     try cProto(w, "origine_api_attach_isolate", api.origine_api_attach_isolate);

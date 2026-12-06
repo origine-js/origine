@@ -23,18 +23,6 @@ pub enum SideEffect {
     Any,
 }
 
-/// When a native is installed (`enum origine_api_needs`): `#[native(needs = "runtime" | "async_fs")]`.
-#[repr(u32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Needs {
-    /// Always.
-    None,
-    /// Only when the embedder configured an io runtime.
-    Runtime,
-    /// Only when the embedder configured async fs.
-    AsyncFs,
-}
-
 /// A native for the registry (`registry.rs`): the V8 callback, what V8 may assume about it, and
 /// where the guest finds it. Produced by `#[native(path = ..)]`.
 #[derive(Clone, Copy)]
@@ -45,7 +33,6 @@ pub struct RawNative {
     pub side_effect: SideEffect,
     /// `namespace.name`: the native is `native.<namespace>.<name>` in the guest glue.
     pub path: &'static str,
-    pub needs: Needs,
 }
 
 /// The JS value for `error`: a `TypeError`/`RangeError`/`Error`, or for an errno failure a plain

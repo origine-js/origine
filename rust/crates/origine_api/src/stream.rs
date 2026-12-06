@@ -306,7 +306,7 @@ impl TcpStreamUnshaped {
     }
 }
 
-#[class(path = "net.TcpStreamUnshaped", side_effect = "any", needs = "runtime")]
+#[class(path = "net.TcpStreamUnshaped", side_effect = "any")]
 impl TcpStreamUnshaped {
     /// Consumes this object: a `PullTcpStream` over the connection.
     fn pulling<'s>(
@@ -349,7 +349,7 @@ impl TcpStreamUnshaped {
 /// A stream read with promises: `read`, `readInto`, `readCopy`.
 pub(crate) struct PullTcpStream(Front);
 
-#[class(path = "net.PullTcpStream", side_effect = "any", needs = "runtime")]
+#[class(path = "net.PullTcpStream", side_effect = "any")]
 impl PullTcpStream {
     /// One read: a `Uint8Array` of 1 to `length` bytes (allocated), empty at end of stream.
     #[method(promise)]
@@ -432,7 +432,7 @@ impl EventTcpStream {
     }
 }
 
-#[class(path = "net.EventTcpStream", side_effect = "any", needs = "runtime")]
+#[class(path = "net.EventTcpStream", side_effect = "any")]
 impl EventTcpStream {
     /// Subscribes `handler` to `data`, `end`, `error`, `drain` or `close`; returns a `Registration`.
     fn register<'s>(
@@ -509,7 +509,7 @@ impl SendQueue {
     }
 }
 
-#[class(path = "net.SendQueue", side_effect = "any", needs = "runtime")]
+#[class(path = "net.SendQueue", side_effect = "any")]
 impl SendQueue {
     /// Bytes queued that the kernel has not taken yet.
     #[getter]
@@ -569,7 +569,7 @@ impl SendQueue {
 /// `stream.direct`: one non-blocking write with no copy; never overtakes `queued`.
 pub(crate) struct Direct(Rc<Conn>);
 
-#[class(path = "net.Direct", side_effect = "any", needs = "runtime")]
+#[class(path = "net.Direct", side_effect = "any")]
 impl Direct {
     /// The bytes the kernel took (0 to `data.byteLength`; 0 while the queue is busy).
     fn write(&self, host: &HostState, data: ArrayBufferArg<'_>) -> Result<usize, NativeError> {
@@ -581,7 +581,7 @@ impl Direct {
 /// The `data` event of an `EventTcpStream`, reused for every chunk: valid while its handlers run.
 pub(crate) struct DataEvent(pub(crate) Rc<Conn>);
 
-#[class(path = "net.DataEvent", side_effect = "any", needs = "runtime")]
+#[class(path = "net.DataEvent", side_effect = "any")]
 impl DataEvent {
     /// Bytes received (0 once the event is over).
     #[getter]
@@ -592,7 +592,7 @@ impl DataEvent {
 
 /// `native.net.take(event)`: the `ArrayBuffer` of the chunk of a `DataEvent` (see `sub::take`), which the glue's
 /// `DataEvent.prototype.buffer` wraps in a `Lease`.
-#[native(side_effect = "any", path = "net.take", needs = "runtime")]
+#[native(side_effect = "any", path = "net.take")]
 fn net_take<'s>(scope: &mut v8::PinScope<'s, '_>, event: &DataEvent) -> Result<v8::Local<'s, v8::ArrayBuffer>, NativeError> {
     let conn = Rc::clone(&event.0);
     sub::take(scope, &conn)
@@ -601,7 +601,7 @@ fn net_take<'s>(scope: &mut v8::PinScope<'s, '_>, event: &DataEvent) -> Result<v
 /// `native.net.release(buffer)`: detaches a lease, which drops its hold on the slab at once (the slab is freed
 /// with its last lease). Idempotent for a detached buffer; `Unsupported` for a buffer that is shared or
 /// undetachable.
-#[native(side_effect = "any", path = "net.release", needs = "runtime")]
+#[native(side_effect = "any", path = "net.release")]
 fn net_release(buffer: v8::Local<'_, v8::Value>) -> Result<(), NativeError> {
     let buffer = v8::Local::<v8::ArrayBuffer>::try_from(buffer).map_err(|_| NativeError::type_error("buffer must be an ArrayBuffer"))?;
     if buffer.was_detached() {
@@ -625,7 +625,7 @@ pub(crate) struct Registration {
     pub(crate) flows: bool,
 }
 
-#[class(path = "net.Registration", side_effect = "any", needs = "runtime")]
+#[class(path = "net.Registration", side_effect = "any")]
 impl Registration {
     /// Removes the handler; `true` if it was registered.
     fn unregister(&self, host: &mut HostState) -> bool {
@@ -638,7 +638,7 @@ impl Registration {
 /// A listening socket that accepts nothing yet (`io.tcp.listen`).
 pub(crate) struct TcpListenerUnshaped(pub(crate) Front);
 
-#[class(path = "net.TcpListenerUnshaped", side_effect = "any", needs = "runtime")]
+#[class(path = "net.TcpListenerUnshaped", side_effect = "any")]
 impl TcpListenerUnshaped {
     /// Consumes this object: a `PullTcpListener`.
     fn pulling(&self) -> Result<PullTcpListener, NativeError> {
@@ -669,7 +669,7 @@ impl TcpListenerUnshaped {
 /// A listener whose connections are awaited.
 pub(crate) struct PullTcpListener(Front);
 
-#[class(path = "net.PullTcpListener", side_effect = "any", needs = "runtime")]
+#[class(path = "net.PullTcpListener", side_effect = "any")]
 impl PullTcpListener {
     /// The next connection, unshaped. Rejects `Canceled` when the listener closes first.
     #[method(promise)]
@@ -730,7 +730,7 @@ impl PullTcpListener {
 /// A listener that emits `connection` events (an unshaped stream each).
 pub(crate) struct EventTcpListener(Front);
 
-#[class(path = "net.EventTcpListener", side_effect = "any", needs = "runtime")]
+#[class(path = "net.EventTcpListener", side_effect = "any")]
 impl EventTcpListener {
     /// Subscribes `handler` to `connection`, `error` or `close`; returns a `Registration`.
     fn register<'s>(

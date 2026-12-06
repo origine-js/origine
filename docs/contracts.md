@@ -138,18 +138,18 @@ Updating and the details: [aws-lc.md](aws-lc.md).
 
 ## B. Natives registry (Rust -> Zig -> JS)
 
-Source of truth: the `#[native(side_effect = .., path = "namespace.name", needs = .., promise)]`
+Source of truth: the `#[native(side_effect = .., path = "namespace.name", promise)]`
 attribute on each Rust native (`rust/crates/origine_api/src/fs.rs`, `io.rs`).
 
-* The macro emits `NATIVE_<NAME>: RawNative { callback, side_effect, path, needs }`. One line per
+* The macro emits `NATIVE_<NAME>: RawNative { callback, side_effect, path }`. One line per
   native in `NATIVES` (`origine_api/src/registry.rs`) lists them; a unit test scans the module
   sources and fails when a `#[native]` fn is missing from the list, listed twice, or has a
   malformed/duplicate path. (Rust has no portable distributed registration without a new
   dependency, so this one list stays by hand, right next to the natives and test-checked.)
 * Rust exports the registry as `origine_api_natives_count()` / `origine_api_natives_get()`
   (surface C). `Host.install` (`src/api/host.zig`, `installRustNatives`) iterates it and builds
-  `native.<namespace>.<name>` with the declared callback and side effect, gated by `needs`
-  (`runtime`: only with `Config.runtime`; `async_fs`: also needs async fs). There is no native
+  `native.<namespace>.<name>` with the declared callback and side effect; which namespaces a host has is
+  decided by the extension descriptors (`src/ext`, `Namespace.available`). There is no native
   name, symbol or side effect written on the Zig side, and no per-native C symbol any more.
 * JS: `rust/scripts/check-natives.py` (part of `check-contracts`) fails when a registered native is
   never referenced by `src/js/glue/*.js` (as `native.ns.name`, `ops.name` or a chained `.name(`) or
@@ -162,7 +162,7 @@ Renaming or removing one: change the attribute, the glue and the list; nothing i
 
 ## C. `origine_api` C ABI (`rust/crates/origine_api/include/origine_api.h`)
 
-Source of truth: the header (`origine_api_cfg`, `origine_api_native`, the side-effect/needs enums,
+Source of truth: the header (`origine_api_cfg`, `origine_api_native`, the side-effect enum,
 `origine_api_attach_isolate | detach_isolate | configure | poll | has_work | pollable | wake`,
 `origine_api_natives_count | get`).
 

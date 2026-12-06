@@ -35,9 +35,6 @@ typedef struct origine_api_cfg {
 /* What V8 may assume about a native (mirrors binding.SideEffect in src/api/binding.zig). */
 enum origine_api_side_effect { ORIGINE_API_SIDE_NONE = 0, ORIGINE_API_SIDE_RECEIVER = 1, ORIGINE_API_SIDE_ANY = 2 };
 
-/* When a native is installed: always, only with an io runtime configured, or only with async fs. */
-enum origine_api_needs { ORIGINE_API_NEEDS_NONE = 0, ORIGINE_API_NEEDS_RUNTIME = 1, ORIGINE_API_NEEDS_ASYNC_FS = 2 };
-
 /* A v8::FunctionCallback: the argument is `const v8::FunctionCallbackInfo *`. */
 typedef void (*origine_api_callback)(const void *info);
 
@@ -47,7 +44,6 @@ typedef struct origine_api_native {
   const char *path;
   origine_api_callback callback;
   uint32_t side_effect; /* enum origine_api_side_effect */
-  uint32_t needs;       /* enum origine_api_needs */
 } origine_api_native;
 
 /* The natives registry. Written as `#[native(path = "...")]` in Rust; Zig installs whatever it lists. */

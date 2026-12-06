@@ -24,8 +24,6 @@ pub const OriginCfg = extern struct {
 /// `enum origine_api_side_effect`; `host.zig` maps it to `binding.SideEffect`.
 pub const SideEffect = enum(u32) { none = 0, receiver = 1, any = 2 };
 
-/// `enum origine_api_needs`: when a native is installed.
-pub const Needs = enum(u32) { none = 0, runtime = 1, async_fs = 2 };
 
 /// `origine_api_callback`: a `v8::FunctionCallback` (the argument is the callback info).
 pub const Callback = *const fn (info: *const anyopaque) callconv(.c) void;
@@ -36,7 +34,6 @@ pub const Native = extern struct {
     path: [*:0]const u8,
     callback: Callback,
     side_effect: u32,
-    needs: u32,
 };
 
 pub extern fn origine_api_natives_count() usize;

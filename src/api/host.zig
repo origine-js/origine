@@ -419,26 +419,18 @@ pub const Host = struct {
     /// Nothing about the natives is written on the Zig side: names, callbacks and side effects all
     /// come from the `#[native(...)]` attributes in rust/crates/origine_api.
     fn installRustNatives(self: *Host, env: binding.Env, native: v8.Object, state: *ScopeState, wanted: []const u8) !void {
-        const has_runtime = self.runtime != null;
-        const has_async_fs = has_runtime and self.fs != null and self.fs.?.async;
+        _ = self;
         var namespace_object: ?v8.Object = null;
         var index: usize = 0;
         const count = abi.origine_api_natives_count();
         while (index < count) : (index += 1) {
             var entry: abi.Native = undefined;
             if (abi.origine_api_natives_get(index, &entry) != 0) return error.BadNativeRegistry;
-            const needs = std.enums.fromInt(abi.Needs, entry.needs) orelse return error.BadNativeRegistry;
             const side_effect: binding.SideEffect = switch (std.enums.fromInt(abi.SideEffect, entry.side_effect) orelse return error.BadNativeRegistry) {
                 .none => .none,
                 .receiver => .receiver,
                 .any => .any,
             };
-            const available = switch (needs) {
-                .none => true,
-                .runtime => has_runtime,
-                .async_fs => has_async_fs,
-            };
-            if (!available) continue;
             const path = std.mem.span(entry.path);
             const dot = std.mem.indexOfScalar(u8, path, '.') orelse return error.BadNativeRegistry;
             const namespace = path[0..dot];

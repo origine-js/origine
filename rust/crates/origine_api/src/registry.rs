@@ -15,7 +15,7 @@ use crate::abi_gen::{self, origine_api_native};
 #[cfg(feature = "dns")]
 use crate::dns;
 use crate::ext::Extension;
-use crate::native::{Needs, RawNative, SideEffect};
+use crate::native::{RawNative, SideEffect};
 #[cfg(feature = "tls")]
 use crate::tls;
 use crate::{channel, fs, io, runtime};
@@ -60,9 +60,6 @@ const _: () = {
     assert!(SideEffect::None as u32 == abi_gen::ORIGINE_API_SIDE_NONE);
     assert!(SideEffect::Receiver as u32 == abi_gen::ORIGINE_API_SIDE_RECEIVER);
     assert!(SideEffect::Any as u32 == abi_gen::ORIGINE_API_SIDE_ANY);
-    assert!(Needs::None as u32 == abi_gen::ORIGINE_API_NEEDS_NONE);
-    assert!(Needs::Runtime as u32 == abi_gen::ORIGINE_API_NEEDS_RUNTIME);
-    assert!(Needs::AsyncFs as u32 == abi_gen::ORIGINE_API_NEEDS_ASYNC_FS);
 };
 
 /// NUL-terminated copies of the paths, built once; C gets pointers into them.
@@ -99,7 +96,6 @@ pub unsafe extern "C" fn origine_api_natives_get(index: usize, out: *mut origine
             path,
             callback: Some(callback),
             side_effect: native.side_effect as u32,
-            needs: native.needs as u32,
         });
     }
     0

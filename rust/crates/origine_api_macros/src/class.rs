@@ -8,7 +8,7 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{FnArg, ImplItem, ImplItemFn, ItemImpl, Meta, Result, ReturnType, Token, Type};
 
-use crate::native::{call_body, js_length, needs_of, parameters, path_of, side_effect_of, string_of};
+use crate::native::{call_body, js_length, parameters, path_of, side_effect_of, string_of};
 
 /// `#[class(...)]` arguments.
 struct ClassOptions {
@@ -16,18 +16,16 @@ struct ClassOptions {
     path: String,
     /// The default `SideEffect` variant of the members.
     side_effect: &'static str,
-    needs: &'static str,
 }
 
 fn class_options(attr: TokenStream) -> Result<ClassOptions> {
     let metas = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(attr)?;
-    let (mut path, mut side_effect, mut needs) = (None, None, "None");
+    let (mut path, mut side_effect) = (None, None);
     for meta in &metas {
         match meta {
             Meta::NameValue(nv) if nv.path.is_ident("path") => path = Some(path_of(nv, "tls.RootPki")?),
             Meta::NameValue(nv) if nv.path.is_ident("side_effect") => side_effect = Some(side_effect_of(nv)?),
-            Meta::NameValue(nv) if nv.path.is_ident("needs") => needs = needs_of(nv)?,
-            other => return Err(syn::Error::new(other.span(), "expected `path = \"...\"`, `side_effect = \"...\"` or `needs = \"...\"`")),
+            other => return Err(syn::Error::new(other.span(), "expected `path = \"...\"` or `side_effect = \"...\"`")),
         }
     }
     let path = path.ok_or_else(|| {
@@ -42,7 +40,7 @@ fn class_options(attr: TokenStream) -> Result<ClassOptions> {
             "#[class] needs an explicit side_effect, the default of its members: #[class(side_effect = \"none\" | \"receiver\" | \"any\")]",
         )
     })?;
-    Ok(ClassOptions { path, side_effect, needs })
+    Ok(ClassOptions { path, side_effect })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -248,7 +246,6 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
     let expected = expected(&class_name);
     let table = format_ident!("CLASS_{}", upper_snake(&type_ident.to_string()));
     let path = &options.path;
-    let needs = format_ident!("{}", options.needs);
     Ok(quote! {
         #block
 
@@ -277,7 +274,6 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
             callback: ::origine_api::class::install::<#self_ty>,
             side_effect: ::origine_api::native::SideEffect::Any,
             path: #path,
-            needs: ::origine_api::native::Needs::#needs,
         };
     })
 }
@@ -298,7 +294,7 @@ mod tests {
     #[test]
     fn a_class_gets_members_an_installer_and_conversions() {
         let out = text(
-            quote!(path = "tls.RootPki", side_effect = "any", needs = "runtime"),
+            quote!(path = "tls.RootPki", side_effect = "any"),
             quote! {
                 impl RootPki {
                     /// Docs stay.
@@ -320,7 +316,6 @@ mod tests {
         assert!(out.contains("CLASS_ROOT_PKI"), "{out}");
         assert!(out.contains("class :: install :: < RootPki >"), "{out}");
         assert!(out.contains("path : \"tls.RootPki\""), "{out}");
-        assert!(out.contains("Needs :: Runtime"), "{out}");
         assert!(out.contains("receiver :: < Self > (scope , args , \"release\")"), "{out}");
         assert!(out.contains("Self :: release (__this)"), "{out}");
         assert!(out.contains("Self :: closed (__this , __host)"), "{out}");

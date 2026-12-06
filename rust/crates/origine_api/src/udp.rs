@@ -66,7 +66,7 @@ fn connect(host: &HostState, front: &Front, addr: SockAddr) -> Result<(), Native
 /// A bound datagram socket that receives nothing yet.
 pub(crate) struct UdpSocketUnshaped(pub(crate) Front);
 
-#[class(path = "net.UdpSocketUnshaped", side_effect = "any", needs = "runtime")]
+#[class(path = "net.UdpSocketUnshaped", side_effect = "any")]
 impl UdpSocketUnshaped {
     /// Consumes this object: a `PullUdpSocket`.
     fn pulling(&self) -> Result<PullUdpSocket, NativeError> {
@@ -97,7 +97,7 @@ impl UdpSocketUnshaped {
 /// A datagram socket read with promises.
 pub(crate) struct PullUdpSocket(Front);
 
-#[class(path = "net.PullUdpSocket", side_effect = "any", needs = "runtime")]
+#[class(path = "net.PullUdpSocket", side_effect = "any")]
 impl PullUdpSocket {
     /// The next datagram: `{ data, addr }`, `data` its first `length` bytes at most (the rest is dropped, as
     /// `recvfrom(2)` does).
@@ -159,7 +159,7 @@ impl PullUdpSocket {
 /// A datagram socket that emits `datagram` events (`{ data, addr }`).
 pub(crate) struct EventUdpSocket(Front);
 
-#[class(path = "net.EventUdpSocket", side_effect = "any", needs = "runtime")]
+#[class(path = "net.EventUdpSocket", side_effect = "any")]
 impl EventUdpSocket {
     /// Subscribes `handler` to `datagram`, `error` or `close`; returns a `Registration`.
     fn register<'s>(
@@ -235,7 +235,7 @@ impl DatagramEvent {
     }
 }
 
-#[class(path = "net.DatagramEvent", side_effect = "any", needs = "runtime")]
+#[class(path = "net.DatagramEvent", side_effect = "any")]
 impl DatagramEvent {
     /// Bytes of the datagram.
     #[getter]
@@ -253,7 +253,7 @@ impl DatagramEvent {
 /// `native.net.takeDatagram(event)`: the bytes of a `DatagramEvent` as a new `ArrayBuffer` of exactly their length
 /// (the one copy, out of the receive buffer into V8 memory). Once per event: `StaleHandle` afterwards (the glue
 /// keeps the lease it made).
-#[native(side_effect = "any", path = "net.takeDatagram", needs = "runtime")]
+#[native(side_effect = "any", path = "net.takeDatagram")]
 fn net_take_datagram<'s>(scope: &mut v8::PinScope<'s, '_>, event: &DatagramEvent) -> Result<v8::Local<'s, v8::ArrayBuffer>, NativeError> {
     let data = event.data.borrow_mut().take().ok_or(NativeError::Errno(errno::STALE_HANDLE))?;
     let buffer = v8::ArrayBuffer::new(scope, data.len());

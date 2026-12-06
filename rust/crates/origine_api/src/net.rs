@@ -394,7 +394,7 @@ fn converter<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str) -> Option<v8::Loc
 }
 
 /// `native.net.link(toParts, fromParts)`: the realm's `SocketAddr` converters (see above). Called once per realm.
-#[native(side_effect = "any", path = "net.link", needs = "runtime")]
+#[native(side_effect = "any", path = "net.link")]
 fn net_link<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     to_parts: v8::Local<'s, v8::Function>,

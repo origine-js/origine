@@ -118,7 +118,7 @@ fn fields_of(list: Option<&HeaderList>) -> Result<FieldList, NativeError> {
 /// `native.http.session(stream, role, streams, headers, window, connection, batch)`: starts an HTTP/2 session over
 /// `stream` (a native stream, plain or TLS, nothing is using), which it consumes; `role` is 0 for a client and 1 for
 /// a server; the rest are the `Limits`. Returns the session id.
-#[native(side_effect = "any", path = "http.session", needs = "runtime")]
+#[native(side_effect = "any", path = "http.session")]
 #[allow(clippy::too_many_arguments)]
 fn http_session<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -163,7 +163,7 @@ fn http_session<'s>(
 }
 
 /// `native.http.ready(session)`: Promise resolved once the peer's SETTINGS arrived (open streams after this).
-#[native(side_effect = "any", path = "http.ready", needs = "runtime", promise)]
+#[native(side_effect = "any", path = "http.ready", promise)]
 fn http_ready(
     host: &mut HostState,
     key: ScopeKey,
@@ -174,7 +174,7 @@ fn http_ready(
 }
 
 /// `native.http.ping(session)`: Promise of the round trip in milliseconds.
-#[native(side_effect = "any", path = "http.ping", needs = "runtime", promise)]
+#[native(side_effect = "any", path = "http.ping", promise)]
 fn http_ping(
     host: &mut HostState,
     key: ScopeKey,
@@ -186,7 +186,7 @@ fn http_ping(
 
 /// `native.http.peer(session)`: the number of streams the peer allows at once (`2**32 - 1` while it set no limit; valid
 /// after `ready`), or -1 when no new stream can be opened (the peer sent GOAWAY or the connection ended).
-#[native(side_effect = "none", path = "http.peer", needs = "runtime")]
+#[native(side_effect = "none", path = "http.peer")]
 fn http_peer(host: &mut HostState, key: ScopeKey, session: u32) -> Result<f64, NativeError> {
     let conn = host.http.conn(key, session)?;
     if conn.connection.going_away() || conn.connection.error().is_some() {
@@ -196,7 +196,7 @@ fn http_peer(host: &mut HostState, key: ScopeKey, session: u32) -> Result<f64, N
 }
 
 /// `native.http.goaway(session)`: starts a graceful close (GOAWAY); streams in flight finish.
-#[native(side_effect = "any", path = "http.goaway", needs = "runtime")]
+#[native(side_effect = "any", path = "http.goaway")]
 fn http_goaway(host: &mut HostState, key: ScopeKey, session: u32) -> Result<(), NativeError> {
     host.http.conn(key, session)?.connection.close();
     Ok(())
@@ -204,7 +204,7 @@ fn http_goaway(host: &mut HostState, key: ScopeKey, session: u32) -> Result<(), 
 
 /// `native.http.destroy(session)`: ends the session now: stops its task, shuts the transport down and forgets
 /// every stream. `BadHandle` if unknown.
-#[native(side_effect = "any", path = "http.destroy", needs = "runtime")]
+#[native(side_effect = "any", path = "http.destroy")]
 fn http_destroy(host: &mut HostState, key: ScopeKey, session: u32) -> Result<(), NativeError> {
     let conn = host.http.conn(key, session)?;
     host.http.conns.remove(&session);
@@ -219,7 +219,7 @@ fn http_destroy(host: &mut HostState, key: ScopeKey, session: u32) -> Result<(),
 /// `native.http.open(session, method, scheme, authority, path, fields, body)`: opens a request stream and queues
 /// its head; `fields` is a `HeaderList` or `undefined`, `body` 0 for none and 1 for a streamed body. Returns the
 /// stream id.
-#[native(side_effect = "any", path = "http.open", needs = "runtime")]
+#[native(side_effect = "any", path = "http.open")]
 #[allow(clippy::too_many_arguments)]
 fn http_open(
     host: &mut HostState,
@@ -241,7 +241,7 @@ fn http_open(
 
 /// `native.http.accept(session)`: Promise of the next request stream id (server side), `undefined` once the
 /// session is over.
-#[native(side_effect = "any", path = "http.accept", needs = "runtime", promise)]
+#[native(side_effect = "any", path = "http.accept", promise)]
 fn http_accept(
     host: &mut HostState,
     key: ScopeKey,
@@ -315,7 +315,7 @@ fn event_of(event: StreamEvent) -> Result<Ev, NativeError> {
 
 /// `native.http.next(session, stream)`: Promise of the stream's next event, `undefined` after its last one. The
 /// connection dying with the stream open rejects with the transport's or protocol's error.
-#[native(side_effect = "any", path = "http.next", needs = "runtime", promise)]
+#[native(side_effect = "any", path = "http.next", promise)]
 fn http_next(
     host: &mut HostState,
     key: ScopeKey,
@@ -333,14 +333,14 @@ fn http_next(
 }
 
 /// `native.http.consume(session, stream, bytes)`: gives received body bytes back to the peer's window.
-#[native(side_effect = "any", path = "http.consume", needs = "runtime")]
+#[native(side_effect = "any", path = "http.consume")]
 fn http_consume(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, bytes: u32) -> Result<(), NativeError> {
     host.http.conn(key, session)?.exchange(stream)?.consume(bytes as usize);
     Ok(())
 }
 
 /// `native.http.respond(session, stream, status, fields, body)`: queues the response head (`body` as in `open`).
-#[native(side_effect = "any", path = "http.respond", needs = "runtime")]
+#[native(side_effect = "any", path = "http.respond")]
 fn http_respond(
     host: &mut HostState,
     key: ScopeKey,
@@ -357,7 +357,7 @@ fn http_respond(
 
 /// `native.http.send(session, stream, data)`: Promise resolved once `data` (copied now) is queued; it waits while
 /// the stream already has more than the window queued and unsent.
-#[native(side_effect = "any", path = "http.send", needs = "runtime", promise)]
+#[native(side_effect = "any", path = "http.send", promise)]
 fn http_send(
     host: &mut HostState,
     key: ScopeKey,
@@ -372,14 +372,14 @@ fn http_send(
 }
 
 /// `native.http.queued(session, stream)`: bytes accepted by `send` and not yet sent.
-#[native(side_effect = "any", path = "http.queued", needs = "runtime")]
+#[native(side_effect = "any", path = "http.queued")]
 fn http_queued(host: &mut HostState, key: ScopeKey, session: u32, stream: u32) -> Result<u32, NativeError> {
     let queued = host.http.conn(key, session)?.exchange(stream)?.queued();
     Ok(u32::try_from(queued).unwrap_or(u32::MAX))
 }
 
 /// `native.http.finish(session, stream, trailers)`: ends the body; `trailers` is a `HeaderList` or `undefined`.
-#[native(side_effect = "any", path = "http.finish", needs = "runtime")]
+#[native(side_effect = "any", path = "http.finish")]
 fn http_finish(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, trailers: Option<&HeaderList>) -> Result<(), NativeError> {
     let trailers = fields_of(trailers)?;
     let exchange = host.http.conn(key, session)?.exchange(stream)?;
@@ -387,7 +387,7 @@ fn http_finish(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, t
 }
 
 /// `native.http.reset(session, stream, code)`: RST_STREAM with an HTTP/2 error code.
-#[native(side_effect = "any", path = "http.reset", needs = "runtime")]
+#[native(side_effect = "any", path = "http.reset")]
 fn http_reset(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, code: u32) -> Result<(), NativeError> {
     host.http.conn(key, session)?.exchange(stream)?.reset(code);
     Ok(())
@@ -395,7 +395,7 @@ fn http_reset(host: &mut HostState, key: ScopeKey, session: u32, stream: u32, co
 
 /// `native.http.release(session, stream)`: forgets the stream. One whose own side is still being written is
 /// cancelled (RST `CANCEL`); one whose side is complete finishes quietly.
-#[native(side_effect = "any", path = "http.release", needs = "runtime")]
+#[native(side_effect = "any", path = "http.release")]
 fn http_release(host: &mut HostState, key: ScopeKey, session: u32, stream: u32) -> Result<(), NativeError> {
     let conn = host.http.conn(key, session)?;
     conn.exchange(stream)?;

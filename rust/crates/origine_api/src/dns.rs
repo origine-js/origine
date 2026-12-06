@@ -244,7 +244,7 @@ pub(crate) struct ResolverHandle {
     resolver: RefCell<Option<Rc<Resolver<NetExchange>>>>,
 }
 
-#[class(path = "dns.Resolver", side_effect = "any", needs = "runtime")]
+#[class(path = "dns.Resolver", side_effect = "any")]
 impl ResolverHandle {
     /// `close()` was called, or the runtime closed.
     #[getter]
@@ -315,7 +315,7 @@ type Roots<'s> = v8::Local<'s, v8::Value>;
 /// now). `roots` is the roots TLS and HTTPS servers are checked against (undefined if there are none);
 /// `timeout` is milliseconds per attempt. `entries` is the cache's size (0: no cache) and the four that follow are
 /// its TTL clamps in milliseconds. Returns the resolver.
-#[native(side_effect = "any", path = "dns.resolver", needs = "runtime")]
+#[native(side_effect = "any", path = "dns.resolver")]
 #[allow(clippy::too_many_arguments)]
 fn dns_resolver(
     host: &mut HostState,
@@ -434,7 +434,7 @@ fn dns_resolver(
 
 /// `native.dns.lookup(resolver, name, family)` (`resolver` a `Resolver`; `BadHandle` once closed or for another scope's): Promise of the addresses, packed as `[4 | 6, octets]*`; `family` is
 /// 4, 6 or 0 for both (IPv6 first). Rejects `NotFound` (`subject`: the name), `TimedOut`, `ServerFailure`, ...
-#[native(side_effect = "any", path = "dns.lookup", needs = "runtime", promise)]
+#[native(side_effect = "any", path = "dns.lookup", promise)]
 fn dns_lookup(
     host: &mut HostState,
     key: ScopeKey,

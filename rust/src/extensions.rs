@@ -11,7 +11,7 @@ use origine_ext_runtime as runtime;
 #[cfg(feature = "dns")]
 use origine_ext_dns as dns;
 #[cfg(feature = "http")]
-use origine_api::http;
+use origine_ext_http as http;
 #[cfg(feature = "tls")]
 use origine_api::tls;
 use origine_ext::ext::Extension;

@@ -22,7 +22,6 @@ rust_library(
         "//rust/crates/origine_ext",
         "//rust/crates/origine_io",
     ] + if_ext("tls", ["//rust/crates/origine_tls"]) +
-           if_ext("http", ["//rust/crates/origine_h2"]) +
            if_feature("networking", ["//rust/crates/origine_transport"]) + registry_deps("origine_api"),
     proc_macro_deps = ["//rust/crates/origine_api_macros"],
     visibility = ["//visibility:public"],

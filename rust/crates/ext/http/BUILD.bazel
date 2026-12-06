@@ -1,0 +1,35 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//build/bazel:opt.bzl", "rust_opt")
+load("//build/bazel:rust_dependencies.bzl", "registry_deps")
+
+# `api.http` (HTTP/2 over origine_h2; links nghttp2, which the Zig build provides with `-Dhttp`); built only when
+# the `http` extension is.
+rust_library(
+    name = "http",
+    lint_config = "//rust:lints",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "origine_ext_http",
+    crate_root = "src/lib.rs",
+    rustc_flags = rust_opt("origine_ext_http"),
+    deps = [
+        "//lib/v8_zig/rusty_v8:v8",
+        "//rust/crates/ext/runtime",
+        "//rust/crates/origine_api",
+        "//rust/crates/origine_api_core",
+        "//rust/crates/origine_ext",
+        "//rust/crates/origine_h2",
+        "//rust/crates/origine_io",
+    ] + registry_deps("origine_ext_http"),
+    proc_macro_deps = ["//rust/crates/origine_api_macros"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+# Lint-only, as for origine_ext.
+rust_test(
+    name = "http_test",
+    lint_config = "//rust:lints",
+    crate = ":http",
+    tags = ["manual"],
+)

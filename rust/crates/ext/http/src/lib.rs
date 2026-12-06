@@ -7,6 +7,9 @@
 //! `next`. A session keeps the program alive until the guest destroys it or the connection ends (its
 //! driver's pending read counts as work): lifetime is visible, `destroy` is the release.
 
+pub mod fields;
+pub mod h2;
+
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -18,15 +21,15 @@ use origine_api_core::{NativeError, errno};
 use origine_h2::{Body, ConnError, Connection, Exchange, FieldList, H2Error, HeaderKind, Limits, RequestHead, Role, StreamEvent, connect};
 use origine_io::rt::AbortHandle;
 
-use crate::HostState;
-use crate::runtime;
-use crate::decode::ArrayBufferArg;
+use origine_ext::HostState;
+use origine_ext_runtime as runtime;
+use origine_ext::decode::ArrayBufferArg;
 use crate::fields::HeaderList;
-use crate::native;
-use crate::native::ScopeKey;
-use crate::runtime::{Guest, Op, RuntimeGuest};
-use crate::sockstream::{StreamArg, Under};
-use crate::runtime::RuntimeHost as _;
+use origine_ext::native;
+use origine_ext::native::ScopeKey;
+use origine_ext_runtime::{Guest, Op, RuntimeGuest};
+use origine_api::sockstream::{StreamArg, Under};
+use origine_ext_runtime::RuntimeHost as _;
 
 struct Conn {
     owner: ScopeKey,
@@ -148,7 +151,7 @@ fn http_session<'s>(
         return Err(NativeError::Errno(errno::BAD_HANDLE));
     }
     let (handle, driver) = connect(role, Limits { streams, headers, window, connection, batch }, Rc::clone(&under)).map_err(h2_error)?;
-    let host = crate::native::host_mut(scope)?;
+    let host = origine_ext::native::host_mut(scope)?;
     let session = host.http_mut().sessions.next.checked_add(1).ok_or(NativeError::Errno(errno::PERMISSION_DENIED))?;
     host.http_mut().sessions.next = session;
     let closing = Rc::clone(&under);
@@ -260,7 +263,7 @@ fn http_accept(
 
 /// One event of a stream, as the guest gets it. `kind`: 0 headers, 1 data, 2 end, 3 closed (`code` is 0 or the
 /// reset code). For headers, `head` is 0 request, 1 response, 2 trailers; `status` is 0 when absent.
-#[derive(crate::IntoJs)]
+#[derive(origine_ext::IntoJs)]
 pub struct Ev {
     kind: u32,
     head: u32,
@@ -460,7 +463,7 @@ fn state_drop(host: &mut HostState) {
     http.sessions.clear();
 }
 
-crate::extension! {
+origine_ext::extension! {
     name: "http",
     natives: [
         crate::fields::HeaderList,

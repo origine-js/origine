@@ -17,13 +17,7 @@
 extern crate self as origine_api;
 
 pub mod conn;
-#[cfg(feature = "http")]
-mod fields;
 pub mod fs;
-#[cfg(feature = "http")]
-mod h2;
-#[cfg(feature = "http")]
-pub mod http;
 pub mod io;
 pub mod net;
 #[cfg(any(feature = "tls", feature = "http", feature = "dns"))]

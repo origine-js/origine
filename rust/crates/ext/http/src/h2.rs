@@ -24,22 +24,22 @@ use origine_h2::{
 };
 use origine_io::rt::AbortHandle;
 
-use crate::decode::ArrayBufferArg;
+use origine_ext::decode::ArrayBufferArg;
 use crate::fields::HeaderList;
-use crate::io::{Closable, Io, IoCore};
-use crate::native::{host_mut, host_ref};
-use crate::runtime::Op;
-use crate::sockstream::{StreamArg, Under};
-use crate::{FromJs, HostState, IntoJs, class, native};
-use crate::http::HttpHost as _;
-use crate::runtime::RuntimeHost as _;
+use origine_api::io::{Closable, Io, IoCore};
+use origine_ext::native::{host_mut, host_ref};
+use origine_ext_runtime::Op;
+use origine_api::sockstream::{StreamArg, Under};
+use origine_ext::{FromJs, HostState, IntoJs, class, native};
+use crate::HttpHost as _;
+use origine_ext_runtime::RuntimeHost as _;
 
 fn h2_error(e: H2Error) -> NativeError {
-    crate::http::h2_error(e)
+    crate::h2_error(e)
 }
 
 fn conn_error(e: ConnError) -> NativeError {
-    crate::http::conn_error(e)
+    crate::conn_error(e)
 }
 
 // ---- options ----
@@ -266,7 +266,7 @@ fn http_link<'s>(scope: &mut v8::PinScope<'s, '_>, lease: v8::Local<'s, v8::Func
 /// `bytes` as a `Lease` (one copy into V8 memory).
 fn lease<'s>(scope: &mut v8::PinScope<'s, '_>, bytes: &[u8]) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     let buffer = v8::ArrayBuffer::new(scope, bytes.len());
-    crate::native::copy_into(buffer.into(), 0, bytes.len(), bytes)?;
+    origine_ext::native::copy_into(buffer.into(), 0, bytes.len(), bytes)?;
     let name = v8::String::new(scope, LEASE).ok_or(NativeError::Errno(errno::UNEXPECTED))?;
     let key = v8::Private::for_api(scope, Some(name));
     let global = scope.get_current_context().global(scope);
@@ -296,17 +296,17 @@ fn setting_name(id: SettingId) -> Option<&'static str> {
 
 /// Every setting as a frozen object.
 fn settings_value<'s>(scope: &mut v8::PinScope<'s, '_>, settings: Settings) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-    let object = crate::encode::new_object(scope);
+    let object = origine_ext::encode::new_object(scope);
     for (id, value) in settings.entries() {
         let name = setting_name(id).unwrap_or_default();
         match id {
             SettingId::EnablePush | SettingId::EnableConnectProtocol | SettingId::NoRfc7540Priorities => {
-                crate::encode::set(scope, object, name, value != 0)?
+                origine_ext::encode::set(scope, object, name, value != 0)?
             }
-            _ => crate::encode::set(scope, object, name, value)?,
+            _ => origine_ext::encode::set(scope, object, name, value)?,
         }
     }
-    crate::encode::freeze(scope, object)
+    origine_ext::encode::freeze(scope, object)
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -334,8 +334,8 @@ pub struct JsFrame(FrameEvent);
 
 impl<'s> IntoJs<'s> for JsFrame {
     fn into_js(self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-        use crate::encode::set;
-        let object = crate::encode::new_object(scope);
+        use origine_ext::encode::set;
+        let object = origine_ext::encode::new_object(scope);
         let kind = match self.0 {
             FrameEvent::Settings { ack, entries } => {
                 set(scope, object, "ack", ack)?;
@@ -359,17 +359,17 @@ impl<'s> IntoJs<'s> for JsFrame {
             FrameEvent::Headers { stream, category: c, fields, last, end_stream, priority, padding } => {
                 set(scope, object, "streamId", stream)?;
                 set(scope, object, "category", category(c))?;
-                let headers = crate::class::wrap(scope, HeaderList::received(fields))?;
+                let headers = origine_ext::class::wrap(scope, HeaderList::received(fields))?;
                 set(scope, object, "headers", headers)?;
                 set(scope, object, "last", last)?;
                 set(scope, object, "endStream", end_stream)?;
                 set(scope, object, "padding", padding)?;
                 if let Some(p) = priority {
-                    let value = crate::encode::new_object(scope);
+                    let value = origine_ext::encode::new_object(scope);
                     set(scope, value, "dependsOn", p.depends_on)?;
                     set(scope, value, "weight", u32::from(p.weight))?;
                     set(scope, value, "exclusive", p.exclusive)?;
-                    let value = crate::encode::freeze(scope, value)?;
+                    let value = origine_ext::encode::freeze(scope, value)?;
                     set(scope, object, "priority", value)?;
                 }
                 "headers"
@@ -455,7 +455,7 @@ impl<'s> IntoJs<'s> for JsFrame {
             }
         };
         set(scope, object, "type", kind)?;
-        crate::encode::freeze(scope, object)
+        origine_ext::encode::freeze(scope, object)
     }
 }
 
@@ -528,10 +528,10 @@ fn state_name(state: StreamState) -> &'static str {
 fn windows<'s>(scope: &mut v8::PinScope<'s, '_>, core: &H2Core, stream: f64) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     let stream = stream_of(stream)?;
     let (send, receive) = core.live(host_ref(scope)?)?.read(|s| s.windows(stream));
-    let object = crate::encode::new_object(scope);
-    crate::encode::set(scope, object, "send", send)?;
-    crate::encode::set(scope, object, "receive", receive)?;
-    crate::encode::freeze(scope, object)
+    let object = origine_ext::encode::new_object(scope);
+    origine_ext::encode::set(scope, object, "send", send)?;
+    origine_ext::encode::set(scope, object, "receive", receive)?;
+    origine_ext::encode::freeze(scope, object)
 }
 
 /// A session that flows nothing yet.
@@ -565,7 +565,7 @@ impl H2SessionUnshaped {
                 return;
             }
             let weak = weak.clone();
-            let run: crate::runtime::Completion = Box::new(move |scope| deliver(scope, &weak));
+            let run: origine_ext_runtime::Completion = Box::new(move |scope| deliver(scope, &weak));
             if let Ok(mut completions) = completions.try_borrow_mut() {
                 completions.push(run);
             }
@@ -578,7 +578,7 @@ impl H2SessionUnshaped {
         if let Some(core) = self.0.borrow_mut().take() {
             core.close();
         }
-        crate::stream::resolved(scope)
+        origine_api::stream::resolved(scope)
     }
 
     #[getter]
@@ -755,7 +755,7 @@ impl PullH2Session {
     /// Ends the session now (no GOAWAY; submit one first for a graceful end). Idempotent.
     fn close<'s>(&self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
         self.0.close();
-        crate::stream::resolved(scope)
+        origine_api::stream::resolved(scope)
     }
 }
 
@@ -952,7 +952,7 @@ impl EventH2Session {
     /// Ends the session now (no GOAWAY; submit one first for a graceful end). Idempotent.
     fn close<'s>(&self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
         self.0.close();
-        crate::stream::resolved(scope)
+        origine_api::stream::resolved(scope)
     }
 }
 
@@ -1014,7 +1014,7 @@ fn schedule(host: &HostState, core: &Rc<H2Core>) {
         return;
     }
     let weak = Rc::downgrade(core);
-    let run: crate::runtime::Completion = Box::new(move |scope| deliver(scope, &weak));
+    let run: origine_ext_runtime::Completion = Box::new(move |scope| deliver(scope, &weak));
     host.completions().borrow_mut().push(run);
 }
 
@@ -1039,7 +1039,7 @@ fn deliver(scope: &mut v8::PinScope<'_, '_, ()>, core: &Weak<H2Core>) {
                 let kind = event_type(&event);
                 (kind, JsFrame(event).into_js(scope).ok())
             }
-            Next::Failed(e) => ("error", Some(crate::class::guest_error(scope, conn_error(e)))),
+            Next::Failed(e) => ("error", Some(origine_ext::class::guest_error(scope, conn_error(e)))),
             Next::End => ("close", None),
         };
         fire(scope, id, kind, value);

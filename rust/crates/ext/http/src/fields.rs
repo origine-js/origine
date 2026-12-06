@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use origine_api_core::{ArgError, NativeError};
 use origine_h2::FieldList;
 
-use crate::{FromJs, class};
+use origine_ext::{FromJs, class};
 
 /// A `[name, value]` pair of `HeaderList.of`.
 struct Pair(String, String);
@@ -54,7 +54,7 @@ impl HeaderList {
     fn of(pairs: Vec<Pair>) -> Result<HeaderList, NativeError> {
         let mut list = FieldList::new();
         for Pair(name, value) in pairs {
-            list.put(name.as_bytes(), value.as_bytes()).map_err(crate::http::h2_error)?;
+            list.put(name.as_bytes(), value.as_bytes()).map_err(crate::h2_error)?;
         }
         Ok(HeaderList { list: RefCell::new(list), sealed: false })
     }
@@ -64,7 +64,7 @@ impl HeaderList {
         if self.sealed {
             return Err(NativeError::type_error("a received HeaderList cannot be changed"));
         }
-        self.list.borrow_mut().put(name.as_bytes(), value.as_bytes()).map_err(crate::http::h2_error)
+        self.list.borrow_mut().put(name.as_bytes(), value.as_bytes()).map_err(crate::h2_error)
     }
 
     /// The first value of `name` (compared in lowercase), or `undefined`.

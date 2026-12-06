@@ -41,6 +41,7 @@ origine_ext_runtime = { path = "crates/ext/runtime" }
 origine_ext_channel = { path = "crates/ext/channel" }
 origine_ext_dns = { path = "crates/ext/dns" }
 origine_ext_http = { path = "crates/ext/http" }
+origine_ext_tls = { path = "crates/ext/tls" }
 origine_api_macros = { path = "crates/origine_api_macros" }
 
 # Enforced by `just check-rust` (clippy -D warnings). Every unsafe block needs a `// SAFETY:`
@@ -77,6 +78,7 @@ origine_ext_runtime.workspace = true
 origine_ext_channel.workspace = true
 origine_ext_dns = { workspace = true, optional = true }
 origine_ext_http = { workspace = true, optional = true }
+origine_ext_tls = { workspace = true, optional = true }
 origine_repl.workspace = true
 
 [features]
@@ -85,9 +87,9 @@ default = ["typescript", "http", "tls", "dns"]
 typescript = ["dep:origine_oxc", "origine_repl/typescript"]
 # Networking APIs (docs/http-design.md); `zig build -Dhttp=false` etc. turn them off. They gate nothing yet:
 # the crates that implement them (origine_tls, origine_h2, origine_dns) will hang off these.
-http = ["dep:origine_ext_http", "origine_api/http", "origine_ext_dns?/http"]
-tls = ["origine_api/tls", "origine_ext_dns?/tls"]
-dns = ["dep:origine_ext_dns", "origine_api/dns"]
+http = ["dep:origine_ext_http", "origine_ext_dns?/http"]
+tls = ["dep:origine_ext_tls", "origine_api/tls", "origine_ext_dns?/tls"]
+dns = ["dep:origine_ext_dns"]
 
 # Size first: everything is optimized for size (no loop unrolling) except the crates that sit on
 # a hot path (parsing, traversal, codegen, byte scanning), which get -O3. Add a crate here when
@@ -122,6 +124,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.origine_ext_http]
+opt-level = 3
+
+[profile.release.package.origine_ext_tls]
 opt-level = 3
 
 [profile.release.package.oxc_parser]

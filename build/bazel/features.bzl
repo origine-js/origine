@@ -23,8 +23,8 @@ COMPRESSION = {
 def if_feature(feature, value):
     """Returns `value` when `--//build/bazel/settings:<feature>` is true, else `[]` (a select).
 
-    For a compression option or `networking`; an extension uses `if_ext`."""
-    if feature not in COMPRESSION and feature != "networking":
+    For a compression option; an extension uses `if_ext`."""
+    if feature not in COMPRESSION:
         fail("unknown feature: " + feature)
     return select({
         "//build/bazel/settings:{}_on".format(feature): value,

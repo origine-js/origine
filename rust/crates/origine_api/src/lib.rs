@@ -20,14 +20,11 @@ pub mod conn;
 pub mod fs;
 pub mod io;
 pub mod net;
-#[cfg(any(feature = "tls", feature = "http", feature = "dns"))]
 pub mod sockstream;
 pub mod stream;
 pub mod sub;
 #[cfg(feature = "tls")]
-pub mod tls;
-#[cfg(feature = "tls")]
-mod tls_stream;
+pub mod tls_stream;
 pub mod udp;
 
 // The support crate: `#[native]`'s runtime, the Host state, the extension table and the conversions. Re-exported

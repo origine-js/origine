@@ -1,0 +1,18 @@
+[package]
+name = "origine_ext_tls"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+origine_api = { workspace = true, features = ["tls"] }
+origine_ext.workspace = true
+origine_ext_runtime.workspace = true
+origine_api_core.workspace = true
+origine_io.workspace = true
+origine_tls.workspace = true
+origine_transport.workspace = true
+v8 = { path = "../../../../lib/v8_zig/rusty_v8", features = ["inspector"] }
+
+[lints]
+workspace = true

@@ -403,7 +403,6 @@ pub struct IoState {
     pub refill: Rc<RefCell<Vec<u32>>>,
     idle: BTreeMap<u32, Rc<Idle>>,
     /// The duck-typed streams protocol engines run over (`sockstream.rs`).
-    #[cfg(any(feature = "tls", feature = "http"))]
     pub js_streams: crate::sockstream::JsStreams,
     /// Per runtime: its descriptors and the other objects closed with it.
     runtimes: BTreeMap<u32, (Conns, Closers)>,
@@ -419,7 +418,6 @@ impl IoState {
             events: Rc::default(),
             refill: Rc::default(),
             idle: BTreeMap::new(),
-            #[cfg(any(feature = "tls", feature = "http"))]
             js_streams: crate::sockstream::JsStreams::default(),
             runtimes: BTreeMap::new(),
         }
@@ -467,7 +465,6 @@ impl RuntimeGuest for IoGuest {
     fn canceled(&self, host: &mut HostState, id: u32) -> Vec<Box<dyn Any>> {
         crate::sub::drop_hubs(host, id);
         let io = host.io_mut();
-        #[cfg(any(feature = "tls", feature = "http"))]
         io.js_streams.drop_runtime(id);
         let (conns, closers) = io.runtimes.get(&id).map(|(conns, closers)| (Rc::clone(conns), Rc::clone(closers))).unwrap_or_default();
         let conns = std::mem::take(&mut *conns.borrow_mut());
@@ -528,7 +525,6 @@ fn ready(host: &HostState) -> bool {
 fn state_drop(host: &mut HostState) {
     let io = host.io_mut();
     io.hubs.clear();
-    #[cfg(any(feature = "tls", feature = "http"))]
     io.js_streams.clear();
     io.closings.clear();
     io.events.borrow_mut().clear();

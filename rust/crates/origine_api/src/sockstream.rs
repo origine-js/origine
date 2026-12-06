@@ -139,11 +139,9 @@ impl NativeStream<'_> {
     }
 }
 
-#[cfg(any(feature = "tls", feature = "http"))]
 pub use js::{JsStreamError, JsStreams, Under};
 
 /// The duck-typed stream adapter and what a TLS stream or an HTTP/2 session runs over.
-#[cfg(any(feature = "tls", feature = "http"))]
 mod js {
     use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;

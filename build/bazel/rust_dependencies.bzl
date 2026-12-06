@@ -31,6 +31,7 @@ _DEPS = {
     "origine_ext_channel": {},
     "origine_ext_dns": {},
     "origine_ext_http": {},
+    "origine_ext_tls": {},
     "origine_gen": {
         "normal": [
             "@crates//:bindgen_0_72_1"
@@ -124,6 +125,7 @@ _FEATURES = {
     "origine_ext_channel": [],
     "origine_ext_dns": [],
     "origine_ext_http": [],
+    "origine_ext_tls": [],
     "origine_gen": [],
     "origine_h2": [],
     "origine_io": [],

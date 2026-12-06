@@ -17,17 +17,17 @@ use std::io;
 use std::rc::Rc;
 
 use origine_api_core::{ArgError, NativeError, errno};
-use origine_tls::{CertProblem, ClientOptions, ServerOptions, TlsError, TlsStream, Version};
+use origine_tls::{CertProblem, ClientOptions, ServerOptions, TlsError, TlsStream};
 
-use crate::class::Releasable;
-use crate::conn::{Conn, Front, Kind};
-use crate::decode::ArrayBufferArg;
-use crate::io::Io;
-use crate::tls_stream::TlsStreamUnshaped;
-use crate::runtime::Op;
-use crate::net::Socket;
-use crate::sockstream::{StreamArg, Under};
-use crate::{FromJs, IntoJs, class, native};
+use origine_ext::class::Releasable;
+use origine_api::conn::{Conn, Front, Kind};
+use origine_ext::decode::ArrayBufferArg;
+use origine_api::io::Io;
+use origine_api::tls_stream::TlsStreamUnshaped;
+use origine_ext_runtime::Op;
+use origine_api::net::Socket;
+use origine_api::sockstream::{StreamArg, Under};
+use origine_ext::{FromJs, class, native};
 
 /// How `origine_tls` failures reach the guest: one errno per meaning, the detail in `subject`.
 pub fn tls_error(e: TlsError) -> NativeError {
@@ -39,7 +39,7 @@ pub fn tls_error_of(e: &TlsError) -> NativeError {
     let detailed = |code: u32, subject: String| NativeError::Errno(code).with_subject(subject);
     match e {
         // A duck-typed stream underneath failed: its own errno.
-        TlsError::Io(e) if let Some(inner) = e.get_ref().and_then(|inner| inner.downcast_ref::<crate::sockstream::JsStreamError>()) => {
+        TlsError::Io(e) if let Some(inner) = e.get_ref().and_then(|inner| inner.downcast_ref::<origine_api::sockstream::JsStreamError>()) => {
             inner.native()
         }
         // A TLS stream underneath failed (TLS over TLS).
@@ -340,28 +340,7 @@ fn tls_server(options: ServerConfig<'_>) -> Result<TlsServer, NativeError> {
 
 // ---- streams ----
 
-/// What the handshake of the TLS stream behind `front` settled: `{ alpn, version ('tls1.2' | 'tls1.3'), servername,
-/// resumed, peer }`, `peer` the peer's certificates in DER, leaf first. `BadHandle` once closed or consumed.
-pub fn info<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-    let socket = front.get()?.socket()?;
-    let tls = socket.tls().ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
-    let info = tls.info();
-    let object = crate::encode::new_object(scope);
-    crate::encode::set(scope, object, "alpn", info.alpn)?;
-    crate::encode::set(scope, object, "version", if info.version == Version::Tls12 { "tls1.2" } else { "tls1.3" })?;
-    crate::encode::set(scope, object, "servername", info.servername)?;
-    crate::encode::set(scope, object, "resumed", info.resumed)?;
-    let mut certs = Vec::with_capacity(info.peer.len());
-    for cert in info.peer {
-        certs.push(cert.into_js(scope)?);
-    }
-    let peer = v8::Array::new_with_elements(scope, &certs);
-    peer.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
-    crate::encode::set(scope, object, "peer", peer)?;
-    crate::encode::freeze(scope, object)
-}
-
-crate::extension! {
+origine_ext::extension! {
     name: "tls",
     natives: [
         RootPki,

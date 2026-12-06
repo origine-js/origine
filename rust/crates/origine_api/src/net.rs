@@ -304,7 +304,6 @@ pub fn new_stream(addr: &SocketAddr) -> Result<TcpStream, NativeError> {
 }
 
 /// A fresh non-blocking datagram socket for `addr`'s family, not connected.
-#[cfg(feature = "dns")]
 pub fn new_datagram(addr: &SocketAddr) -> Result<OwnedFd, NativeError> {
     let fd = new_socket(addr, SOCK_DGRAM)?;
     UdpSocket::from(fd.try_clone()?).set_nonblocking(true)?;

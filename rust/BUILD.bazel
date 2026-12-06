@@ -36,7 +36,7 @@ rust_static_library(
         "//rust/crates/origine_api_core",
         "//rust/crates/origine_ext",
         "//rust/crates/origine_repl",
-    ] + if_ext("typescript", ["//rust/crates/origine_oxc"]) + if_ext("dns", ["//rust/crates/ext/dns"]) + if_ext("http", ["//rust/crates/ext/http"]),
+    ] + if_ext("typescript", ["//rust/crates/origine_oxc"]) + if_ext("dns", ["//rust/crates/ext/dns"]) + if_ext("http", ["//rust/crates/ext/http"]) + if_ext("tls", ["//rust/crates/ext/tls"]),
     visibility = ["//visibility:public"],
 )
 

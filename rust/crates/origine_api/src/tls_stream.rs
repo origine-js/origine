@@ -4,16 +4,16 @@
 
 use std::future::Future;
 
-use origine_api_core::NativeError;
+use origine_api_core::{NativeError, errno};
+use origine_tls::Version;
 
 use crate::conn::Front;
 use crate::decode::ArrayBufferArg;
 use crate::pinned::{AllocRead, ReadInto};
 use crate::runtime::Op;
 use crate::net::SockAddr;
-use crate::tls::info;
 use crate::stream::{self, ShapeOptions, Side};
-use crate::{HostState, class};
+use crate::{HostState, IntoJs, class};
 
 /// A TLS stream that flows nothing yet (what `TlsClient.connect` / `TlsServer.accept` resolve).
 pub struct TlsStreamUnshaped(pub Front);
@@ -208,4 +208,25 @@ impl EventTlsStream {
     fn peer_addr(&self) -> Result<SockAddr, NativeError> {
         self.0.peer_addr()
     }
+}
+
+/// What the handshake of the TLS stream behind `front` settled: `{ alpn, version ('tls1.2' | 'tls1.3'), servername,
+/// resumed, peer }`, `peer` the peer's certificates in DER, leaf first. `BadHandle` once closed or consumed.
+pub fn info<'s>(scope: &mut v8::PinScope<'s, '_>, front: &Front) -> Result<v8::Local<'s, v8::Value>, NativeError> {
+    let socket = front.get()?.socket()?;
+    let tls = socket.tls().ok_or(NativeError::Errno(errno::BAD_HANDLE))?;
+    let info = tls.info();
+    let object = crate::encode::new_object(scope);
+    crate::encode::set(scope, object, "alpn", info.alpn)?;
+    crate::encode::set(scope, object, "version", if info.version == Version::Tls12 { "tls1.2" } else { "tls1.3" })?;
+    crate::encode::set(scope, object, "servername", info.servername)?;
+    crate::encode::set(scope, object, "resumed", info.resumed)?;
+    let mut certs = Vec::with_capacity(info.peer.len());
+    for cert in info.peer {
+        certs.push(cert.into_js(scope)?);
+    }
+    let peer = v8::Array::new_with_elements(scope, &certs);
+    peer.set_integrity_level(scope, v8::IntegrityLevel::Frozen);
+    crate::encode::set(scope, object, "peer", peer)?;
+    crate::encode::freeze(scope, object)
 }

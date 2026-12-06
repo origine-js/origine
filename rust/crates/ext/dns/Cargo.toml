@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-origine_api = { workspace = true, features = ["dns"] }
+origine_api.workspace = true
 origine_ext.workspace = true
 origine_ext_runtime.workspace = true
 origine_api_core.workspace = true
@@ -13,13 +13,14 @@ origine_dns.workspace = true
 origine_io.workspace = true
 origine_transport.workspace = true
 origine_tls = { workspace = true, optional = true }
+origine_ext_tls = { workspace = true, optional = true }
 origine_h2 = { workspace = true, optional = true }
 v8 = { path = "../../../../lib/v8_zig/rusty_v8", features = ["inspector"] }
 
 [features]
-# DoT and DoH need the TLS natives of `origine_api`; the h2 transport needs both.
-tls = ["dep:origine_tls", "origine_api/tls"]
-http = ["dep:origine_h2", "origine_api/http"]
+# DoT and DoH need the TLS natives; the h2 transport needs both.
+tls = ["dep:origine_tls", "dep:origine_ext_tls", "origine_api/tls"]
+http = ["dep:origine_h2"]
 
 [lints]
 workspace = true

@@ -13,7 +13,7 @@ use origine_ext_dns as dns;
 #[cfg(feature = "http")]
 use origine_ext_http as http;
 #[cfg(feature = "tls")]
-use origine_api::tls;
+use origine_ext_tls as tls;
 use origine_ext::ext::Extension;
 
 /// Every extension, in the canonical order (= init order).

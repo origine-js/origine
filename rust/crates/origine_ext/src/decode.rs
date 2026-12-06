@@ -144,7 +144,7 @@ impl<'s> FromJs<'s> for ArrayBufferArg<'s> {
 
 impl<'s> ArrayBufferArg<'s> {
     /// Borrows a live buffer local and its valid byte window until the call's handle scope closes.
-    pub(crate) fn from_parts(buffer: v8::Local<'s, v8::ArrayBufferBase>, offset: usize, len: usize) -> ArrayBufferArg<'s> {
+    pub fn from_parts(buffer: v8::Local<'s, v8::ArrayBufferBase>, offset: usize, len: usize) -> ArrayBufferArg<'s> {
         ArrayBufferArg { buffer, offset, len }
     }
 

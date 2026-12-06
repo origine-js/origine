@@ -1,11 +1,11 @@
 //! The C ABI of the Rust `origine_api` crate as Zig sees it (std only, so `src/gen_contracts.zig`
 //! can import it).
 //!
-//! CONTRACT (docs/contracts.md, surfaces B and C): `rust/crates/origine_api/include/origine_api.h`
+//! CONTRACT (docs/contracts.md, surfaces B and C): `rust/crates/origine_ext/include/origine_api.h`
 //! is the source of truth. `just gen-contracts` writes `src/api/api_abi_check.c` from the
 //! declarations below and `just check-contracts` compiles it against the header with clang, so a
 //! struct layout, field type, constant or prototype that differs is a compile error. The Rust side
-//! is checked at compile time against the same header (`origine_api/src/abi_gen.rs`).
+//! is checked at compile time against the same header (`origine_ext/src/abi_gen.rs`).
 //! Changing the ABI: edit the header, update this file, `just gen-contracts`.
 
 /// `origine_api_cfg`: the ceiling and limits handed to the Rust side once per Host.

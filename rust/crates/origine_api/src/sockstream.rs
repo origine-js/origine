@@ -24,6 +24,8 @@ use crate::gc;
 use crate::io::IoCore;
 use crate::net::Socket;
 use crate::stream::{EventTcpStream, PullTcpStream, TcpStreamUnshaped};
+use crate::io::IoHost as _;
+use crate::runtime::RuntimeHost as _;
 
 /// The bytes under a TLS stream or an HTTP/2 session: a socket (plain or TLS), read and written through its loop.
 /// Holds the socket, so closing the guest's object cannot free the descriptor under a running op.

@@ -148,7 +148,7 @@ pub fn scope_key(args: &v8::FunctionCallbackArguments<'_>) -> ScopeKey {
 
 /// Borrows data through return and copies it into the live guest window, using atomic
 /// stores for shared memory. Retains no Rust storage; rejects detached or undersized buffers.
-pub(crate) fn copy_into(buffer: v8::Local<'_, v8::ArrayBufferBase>, offset: usize, len: usize, data: &[u8]) -> Result<(), NativeError> {
+pub fn copy_into(buffer: v8::Local<'_, v8::ArrayBufferBase>, offset: usize, len: usize, data: &[u8]) -> Result<(), NativeError> {
     let stale = || NativeError::Errno(errno::STALE_HANDLE);
     if v8::Local::<v8::ArrayBuffer>::try_from(buffer).is_ok_and(|buffer| buffer.was_detached())
         || offset.checked_add(len).is_none_or(|end| end > buffer.byte_length())

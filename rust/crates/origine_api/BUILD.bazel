@@ -17,6 +17,7 @@ rust_library(
         "//lib/v8_zig/rusty_v8:v8",
         "//rust/crates/origine_api_core",
         "//rust/crates/origine_api_fs",
+        "//rust/crates/origine_ext",
         "//rust/crates/origine_io",
     ] + if_ext("tls", ["//rust/crates/origine_tls"]) +
            if_ext("http", ["//rust/crates/origine_h2"]) +
@@ -28,8 +29,6 @@ rust_library(
 
 # Sources for the contract checks (//build/bazel/contracts).
 filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
-
-exports_files(["include/origine_api.h", "src/abi_gen.rs"], visibility = ["//build/bazel/contracts:__pkg__"])
 
 # Lint-only: clippy sees the cfg(test) code (`just check-rust` names it, `manual` keeps it out of wildcards). It is
 # never run: it would link V8, and the pure-Rust logic is tested in origine_api_core.

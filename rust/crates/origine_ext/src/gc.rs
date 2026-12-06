@@ -37,7 +37,7 @@ unsafe impl<T: 'static> v8::cppgc::GarbageCollected for Cell<T> {
 }
 
 /// Moves `value` into the cppgc heap and makes `object` (an instance of an API template) its owner.
-pub(crate) fn attach<T: 'static>(isolate: &mut v8::Isolate, object: v8::Local<'_, v8::Object>, value: T) -> Result<(), ClassError> {
+pub fn attach<T: 'static>(isolate: &mut v8::Isolate, object: v8::Local<'_, v8::Object>, value: T) -> Result<(), ClassError> {
     let heap = isolate.get_cpp_heap().ok_or(ClassError::NoHeap)?;
     // SAFETY: the pointer goes straight into `wrap`, which stores it in the object's embedder fields.
     let member = unsafe { v8::cppgc::make_garbage_collected(heap, Cell { kind: TypeId::of::<T>(), value }) };
@@ -52,7 +52,7 @@ pub(crate) fn attach<T: 'static>(isolate: &mut v8::Isolate, object: v8::Local<'_
 /// The borrow is sound because the object `value` points to keeps the cppgc value alive while the handle
 /// exists (the handle is a root), cppgc never moves objects, and an object is wrapped exactly once, when it
 /// is made. Never keep the reference past the call: an `async` native clones what it needs first.
-pub(crate) fn unwrap_ref<'s, T: 'static>(isolate: &mut v8::Isolate, value: v8::Local<'s, v8::Value>) -> Option<&'s T> {
+pub fn unwrap_ref<'s, T: 'static>(isolate: &mut v8::Isolate, value: v8::Local<'s, v8::Value>) -> Option<&'s T> {
     let object = v8::Local::<v8::Object>::try_from(value).ok()?;
     if !object.is_api_wrapper() {
         return None;

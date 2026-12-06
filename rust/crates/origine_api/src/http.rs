@@ -26,6 +26,7 @@ use crate::native;
 use crate::native::ScopeKey;
 use crate::runtime::{Guest, Op, RuntimeGuest};
 use crate::sockstream::{StreamArg, Under};
+use crate::runtime::RuntimeHost as _;
 
 struct Conn {
     owner: ScopeKey,
@@ -420,14 +421,19 @@ pub(crate) struct HttpState {
     pub(crate) next_h2_hub: u32,
 }
 
-impl HostState {
+pub(crate) trait HttpHost {
     /// The http extension's state.
-    pub(crate) fn http(&self) -> &HttpState {
+    fn http(&self) -> &HttpState;
+    /// The http extension's state, mutably.
+    fn http_mut(&mut self) -> &mut HttpState;
+}
+
+impl HttpHost for HostState {
+    fn http(&self) -> &HttpState {
         self.ext(&SLOT).expect("the http extension is in the registry")
     }
 
-    /// The http extension's state, mutably.
-    pub(crate) fn http_mut(&mut self) -> &mut HttpState {
+    fn http_mut(&mut self) -> &mut HttpState {
         self.ext_mut(&SLOT).expect("the http extension is in the registry")
     }
 }

@@ -1,7 +1,7 @@
 """The optional extensions compiled into origine. `EXTENSIONS` is the default build, `KNOWN` every optional
 extension: build/bazel/settings declares a flag per entry (`--//build/bazel/settings:<name>=false` turns one off),
 src/BUILD.bazel checks `requires`, and `just build -F` (build/bazel/build.py) reads this file. Keep both plain
-literals. The order is the tree's (src/ext/index.zig, rust/crates/origine_api/src/registry.rs).
+literals. The order is the tree's (src/ext/index.zig, rust/crates/origine_api/src/extensions.rs).
 """
 
 EXTENSIONS = ["typescript", "tls", "http", "dns"]

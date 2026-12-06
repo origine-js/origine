@@ -226,7 +226,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
         let js_name = member.name.unwrap_or_else(|| camel_case(&rust_name.to_string()));
         let raw = format_ident!("__origine_member_{}", rust_name);
         let receiver = (member.kind != Kind::Static).then(|| {
-            quote! { let __this: &Self = ::origine_api::class::receiver::<Self>(scope, args, #js_name)?; }
+            quote! { let __this: &Self = ::origine_ext::class::receiver::<Self>(scope, args, #js_name)?; }
         });
         let body = call_body(quote!(Self::#rust_name), &params, promises.contains(&rust_name.to_string()), receiver);
         raws.push(quote! {
@@ -236,10 +236,10 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
             #[doc = "# Safety"]
             #[doc = ""]
             #[doc = "Only V8 may call this, as a function callback; `info` must be the pointer V8 passed."]
-            unsafe extern "C" fn #raw(info: *const ::origine_api::v8::FunctionCallbackInfo) {
+            unsafe extern "C" fn #raw(info: *const ::origine_ext::v8::FunctionCallbackInfo) {
                 // SAFETY: forwarded from this function's contract: `info` is the callback info V8 passed.
                 unsafe {
-                    ::origine_api::native::run_sync(info, |scope, args| {
+                    ::origine_ext::native::run_sync(info, |scope, args| {
                         #body
                     })
                 }
@@ -258,11 +258,11 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
             format_ident!("{}", member.side_effect.unwrap_or(if member.kind == Kind::Getter { "None" } else { options.side_effect }));
         let length = i32::try_from(js_length(&params)).expect("few arguments");
         members.push(quote! {
-            ::origine_api::class::Member {
+            ::origine_ext::class::Member {
                 name: #js_name,
-                kind: ::origine_api::class::MemberKind::#kind,
+                kind: ::origine_ext::class::MemberKind::#kind,
                 callback: Self::#raw,
-                side_effect: ::origine_api::native::SideEffect::#side_effect,
+                side_effect: ::origine_ext::native::SideEffect::#side_effect,
                 length: #length,
             }
         });
@@ -279,26 +279,26 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
             #(#raws)*
         }
 
-        impl ::origine_api::class::Class for #self_ty {
+        impl ::origine_ext::class::Class for #self_ty {
             const NAME: &'static str = #class_name;
             const EXPECTED: &'static str = #expected;
-            const MEMBERS: &'static [::origine_api::class::Member] = &[#(#members),*];
+            const MEMBERS: &'static [::origine_ext::class::Member] = &[#(#members),*];
         }
 
         /// An instance of the class: wrapped in a new object of the current realm.
-        impl<'s> ::origine_api::IntoJs<'s> for #self_ty {
+        impl<'s> ::origine_ext::IntoJs<'s> for #self_ty {
             fn into_js(
                 self,
-                scope: &mut ::origine_api::v8::PinScope<'s, '_>,
-            ) -> ::core::result::Result<::origine_api::v8::Local<'s, ::origine_api::v8::Value>, ::origine_api::NativeError> {
-                ::origine_api::class::wrap(scope, self)
+                scope: &mut ::origine_ext::v8::PinScope<'s, '_>,
+            ) -> ::core::result::Result<::origine_ext::v8::Local<'s, ::origine_ext::v8::Value>, ::origine_ext::NativeError> {
+                ::origine_ext::class::wrap(scope, self)
             }
         }
 
         #[doc = "The installer of the class, for registration (`native.<namespace>.<Class>(failure, members?)`)."]
-        pub(crate) const #table: ::origine_api::native::RawNative = ::origine_api::native::RawNative {
-            callback: ::origine_api::class::install::<#self_ty>,
-            side_effect: ::origine_api::native::SideEffect::Any,
+        pub(crate) const #table: ::origine_ext::native::RawNative = ::origine_ext::native::RawNative {
+            callback: ::origine_ext::class::install::<#self_ty>,
+            side_effect: ::origine_ext::native::SideEffect::Any,
             path: #path,
         };
     })

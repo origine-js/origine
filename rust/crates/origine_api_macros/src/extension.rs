@@ -102,14 +102,14 @@ pub fn expand(item: TokenStream) -> Result<TokenStream> {
     };
     Ok(quote! {
         #[doc = "Where this extension's state lives in a `HostState`."]
-        pub static SLOT: ::origine_api::ext::Slot = ::origine_api::ext::Slot::new();
+        pub static SLOT: ::origine_ext::ext::Slot = ::origine_ext::ext::Slot::new();
 
         #[doc = "The extension, as the registry lists it."]
         #[allow(clippy::needless_update)]
-        pub static EXTENSION: ::origine_api::ext::Extension = ::origine_api::ext::Extension {
+        pub static EXTENSION: ::origine_ext::ext::Extension = ::origine_ext::ext::Extension {
             name: #name,
             natives: &[#(#natives),*],
-            hooks: ::origine_api::ext::Hooks { #(#hooks,)* ..::origine_api::ext::Hooks::NONE },
+            hooks: ::origine_ext::ext::Hooks { #(#hooks,)* ..::origine_ext::ext::Hooks::NONE },
             slot: &SLOT,
             guest: #guest,
         };

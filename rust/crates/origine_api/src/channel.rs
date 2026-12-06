@@ -526,14 +526,19 @@ pub(crate) struct ChannelState {
     pub(crate) port_factory: Option<Rc<v8::Global<v8::Function>>>,
 }
 
-impl HostState {
+pub(crate) trait ChannelHost {
     /// The channel extension's state.
-    pub(crate) fn channel(&self) -> &ChannelState {
+    fn channel(&self) -> &ChannelState;
+    /// The channel extension's state, mutably.
+    fn channel_mut(&mut self) -> &mut ChannelState;
+}
+
+impl ChannelHost for HostState {
+    fn channel(&self) -> &ChannelState {
         self.ext(&SLOT).expect("the channel extension is in the registry")
     }
 
-    /// The channel extension's state, mutably.
-    pub(crate) fn channel_mut(&mut self) -> &mut ChannelState {
+    fn channel_mut(&mut self) -> &mut ChannelState {
         self.ext_mut(&SLOT).expect("the channel extension is in the registry")
     }
 }

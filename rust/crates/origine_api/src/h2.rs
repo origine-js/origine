@@ -31,6 +31,8 @@ use crate::native::{host_mut, host_ref};
 use crate::runtime::Op;
 use crate::sockstream::{StreamArg, Under};
 use crate::{FromJs, HostState, IntoJs, class, native};
+use crate::http::HttpHost as _;
+use crate::runtime::RuntimeHost as _;
 
 fn h2_error(e: H2Error) -> NativeError {
     crate::http::h2_error(e)

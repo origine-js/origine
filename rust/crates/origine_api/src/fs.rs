@@ -23,6 +23,7 @@ use crate::runtime::{Guest, Op, RuntimeGuest};
 use crate::pinned::{self, GuestBuf};
 use crate::{ArrayBufferArg, HostState, IntoJs};
 use origine_api_core::pin;
+use crate::runtime::RuntimeHost as _;
 
 /// Names `subject` (what the caller passed) on whatever `call` fails with, at call time or when its
 /// future settles. The name is moved in, so a call that succeeds allocates nothing for it.
@@ -616,20 +617,38 @@ pub(crate) struct FsState {
     next_grant: u32,
 }
 
-impl HostState {
+pub(crate) trait FsHost {
     /// The fs extension's state.
-    pub(crate) fn fs(&self) -> &FsState {
+    fn fs(&self) -> &FsState;
+    /// The fs extension's state, mutably.
+    fn fs_mut(&mut self) -> &mut FsState;
+    /// The grant `fs` of `owner` and the runtime it is bound to; `BadHandle` if unknown, foreign
+    /// or its runtime is closing.
+    fn grant(&self, owner: ScopeKey, fs: u32) -> Result<(Rc<Grant>, u32), NativeError>;
+    /// Prepares a grant over `root` (relative to the configured fs root) bound to runtime `io`.
+    /// Returns the runtime, the grant id and the future that opens the root; the grant is
+    /// registered by [`HostState::register_grant`] when the promise settles.
+    fn prepare_grant(
+        &mut self,
+        owner: ScopeKey,
+        io: u32,
+        root: &str,
+        access: u32,
+    ) -> Result<(u32, u32, Access, Dir, String), NativeError>;
+    /// Makes a freshly opened grant addressable. Fails with `Canceled` if its runtime went away.
+    fn register_grant(&mut self, owner: ScopeKey, runtime: u32, grant: Rc<Grant>) -> Result<(), NativeError>;
+}
+
+impl FsHost for HostState {
+    fn fs(&self) -> &FsState {
         self.ext(&SLOT).expect("the fs extension is in the registry")
     }
 
-    /// The fs extension's state, mutably.
-    pub(crate) fn fs_mut(&mut self) -> &mut FsState {
+    fn fs_mut(&mut self) -> &mut FsState {
         self.ext_mut(&SLOT).expect("the fs extension is in the registry")
     }
 
-    /// The grant `fs` of `owner` and the runtime it is bound to; `BadHandle` if unknown, foreign
-    /// or its runtime is closing.
-    pub fn grant(&self, owner: ScopeKey, fs: u32) -> Result<(Rc<Grant>, u32), NativeError> {
+    fn grant(&self, owner: ScopeKey, fs: u32) -> Result<(Rc<Grant>, u32), NativeError> {
         match self.fs().grants.get(&fs) {
             Some(record) if record.owner == owner && self.runtime().open_runtime(owner, record.runtime).is_ok() => {
                 Ok((Rc::clone(&record.grant), record.runtime))
@@ -638,10 +657,7 @@ impl HostState {
         }
     }
 
-    /// Prepares a grant over `root` (relative to the configured fs root) bound to runtime `io`.
-    /// Returns the runtime, the grant id and the future that opens the root; the grant is
-    /// registered by [`HostState::register_grant`] when the promise settles.
-    pub fn prepare_grant(
+    fn prepare_grant(
         &mut self,
         owner: ScopeKey,
         io: u32,
@@ -668,8 +684,7 @@ impl HostState {
         Ok((io, id, access, dir, if root.is_empty() { ".".to_owned() } else { root.to_owned() }))
     }
 
-    /// Makes a freshly opened grant addressable. Fails with `Canceled` if its runtime went away.
-    pub(crate) fn register_grant(&mut self, owner: ScopeKey, runtime: u32, grant: Rc<Grant>) -> Result<(), NativeError> {
+    fn register_grant(&mut self, owner: ScopeKey, runtime: u32, grant: Rc<Grant>) -> Result<(), NativeError> {
         self.runtime().open_runtime(owner, runtime).map_err(|_| NativeError::Errno(errno::CANCELED))?;
         self.fs_mut().grants.insert(grant.id(), Rc::new(GrantRecord { grant, owner, runtime }));
         Ok(())

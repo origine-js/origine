@@ -162,9 +162,9 @@ fn header_view(header: &str, output: &str, view: &View) {
     std::fs::write(output, text).expect("write output");
 }
 
-/// `origine_api/src/abi_gen.rs`: structs, constants and extern declarations of `origine_api.h`.
+/// `origine_ext/src/abi_gen.rs`: structs, constants and extern declarations of `origine_api.h`.
 /// The crate uses the structs directly and compares its own `extern "C"` definitions with the
-/// declarations as fn pointers (see `origine_api/src/lib.rs`).
+/// declarations as fn pointers (see `origine_api/src/lib.rs` and `origine_ext/src/registry.rs`).
 fn api_abi(header: &str, output: &str) {
     let bindings = bindgen::Builder::default()
         .header(header)

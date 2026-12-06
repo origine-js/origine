@@ -31,6 +31,7 @@ use crate::runtime::{Guest, Listening, RuntimeGuest};
 use crate::sub::{Events, Hub, Idle};
 use crate::udp::UdpSocketUnshaped;
 use crate::{HostState, class, native};
+use crate::runtime::RuntimeHost as _;
 
 /// The shared state of one runtime as its objects see it.
 pub(crate) struct IoCore {
@@ -425,29 +426,37 @@ impl IoState {
     }
 }
 
-impl HostState {
+pub(crate) trait IoHost {
     /// The io extension's state.
-    pub(crate) fn io(&self) -> &IoState {
+    fn io(&self) -> &IoState;
+    /// The io extension's state, mutably.
+    fn io_mut(&mut self) -> &mut IoState;
+    /// The descriptors of runtime `runtime` (shared with its `IoCore`).
+    fn conns_of(&mut self, runtime: u32) -> Conns;
+    /// The other objects closed with runtime `runtime` (shared with its `IoCore`).
+    fn closers_of(&mut self, runtime: u32) -> Closers;
+    /// The idle counters of runtime `runtime`.
+    fn idle_of(&mut self, runtime: u32) -> Rc<Idle>;
+}
+
+impl IoHost for HostState {
+    fn io(&self) -> &IoState {
         self.ext(&SLOT).expect("the io extension is in the registry")
     }
 
-    /// The io extension's state, mutably.
-    pub(crate) fn io_mut(&mut self) -> &mut IoState {
+    fn io_mut(&mut self) -> &mut IoState {
         self.ext_mut(&SLOT).expect("the io extension is in the registry")
     }
 
-    /// The descriptors of runtime `runtime` (shared with its `IoCore`).
-    pub(crate) fn conns_of(&mut self, runtime: u32) -> Conns {
+    fn conns_of(&mut self, runtime: u32) -> Conns {
         Rc::clone(&self.io_mut().runtimes.entry(runtime).or_default().0)
     }
 
-    /// The other objects closed with runtime `runtime` (shared with its `IoCore`).
-    pub(crate) fn closers_of(&mut self, runtime: u32) -> Closers {
+    fn closers_of(&mut self, runtime: u32) -> Closers {
         Rc::clone(&self.io_mut().runtimes.entry(runtime).or_default().1)
     }
 
-    /// The idle counters of runtime `runtime`.
-    pub(crate) fn idle_of(&mut self, runtime: u32) -> Rc<Idle> {
+    fn idle_of(&mut self, runtime: u32) -> Rc<Idle> {
         Rc::clone(self.io_mut().idle.entry(runtime).or_default())
     }
 }

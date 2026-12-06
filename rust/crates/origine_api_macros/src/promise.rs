@@ -99,7 +99,7 @@ fn expand_signature(original: &Signature, receiver: bool) -> Result<(Signature, 
             for (index, input) in inputs.iter().enumerate() {
                 if index == at && let FnArg::Typed(typed) = input {
                     let mut typed = typed.clone();
-                    typed.ty = Box::new(syn::parse_quote!(&mut ::origine_api::v8::PinScope<#lt, '_>));
+                    typed.ty = Box::new(syn::parse_quote!(&mut ::origine_ext::v8::PinScope<#lt, '_>));
                     rebuilt.push(FnArg::Typed(typed));
                 } else {
                     rebuilt.push(input.clone());
@@ -123,14 +123,14 @@ fn expand_signature(original: &Signature, receiver: bool) -> Result<(Signature, 
                 }
             };
             let at = usize::from(inputs.iter().any(|input| matches!(input, FnArg::Receiver(_))));
-            let ty: Type = syn::parse_quote!(&mut ::origine_api::v8::PinScope<#lt, '_>);
+            let ty: Type = syn::parse_quote!(&mut ::origine_ext::v8::PinScope<#lt, '_>);
             inputs.insert(at, syn::parse_quote!(#scope: #ty));
             scope
         }
     };
     sig.generics = generics;
     sig.inputs = inputs;
-    sig.output = syn::parse_quote!(-> ::core::result::Result<::origine_api::v8::Local<'_, ::origine_api::v8::Value>, ::origine_api::NativeError>);
+    sig.output = syn::parse_quote!(-> ::core::result::Result<::origine_ext::v8::Local<'_, ::origine_ext::v8::Value>, ::origine_ext::NativeError>);
     // The output lifetime: the scope's first (`'s`, or `'__s`).
     let lt = sig
         .generics
@@ -138,13 +138,13 @@ fn expand_signature(original: &Signature, receiver: bool) -> Result<(Signature, 
         .find(|param| param.lifetime.ident == "s" || param.lifetime.ident == "__s")
         .map(|param| param.lifetime.clone());
     if let Some(lt) = lt {
-        sig.output = syn::parse_quote!(-> ::core::result::Result<::origine_api::v8::Local<#lt, ::origine_api::v8::Value>, ::origine_api::NativeError>);
+        sig.output = syn::parse_quote!(-> ::core::result::Result<::origine_ext::v8::Local<#lt, ::origine_ext::v8::Value>, ::origine_ext::NativeError>);
     }
     let host_fetch = host_at.map(|_| {
         if host_mut {
-            quote!(let __host = ::origine_api::native::host_mut(#scope_ident)?;)
+            quote!(let __host = ::origine_ext::native::host_mut(#scope_ident)?;)
         } else {
-            quote!(let __host = ::origine_api::native::host_ref(#scope_ident)?;)
+            quote!(let __host = ::origine_ext::native::host_ref(#scope_ident)?;)
         }
     });
     let callee = if receiver { quote!(self.#inner_name) } else { quote!(#inner_name) };

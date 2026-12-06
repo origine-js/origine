@@ -345,7 +345,7 @@ pub struct RuntimeState {
 impl RuntimeState {
     fn new() -> RuntimeState {
         let (wake, wake_tx) = WakeRx::pair().expect("the wake channel of the runtime");
-        let guests = crate::registry::EXTENSIONS
+        let guests = origine_ext::registry::extensions()
             .iter()
             .filter_map(|extension| extension.guest?.downcast_ref::<Guest>())
             .map(|guest| guest.0)
@@ -462,41 +462,61 @@ impl RuntimeState {
     }
 }
 
-impl HostState {
+pub(crate) trait RuntimeHost {
     /// The runtime extension's state.
-    pub(crate) fn runtime(&self) -> &RuntimeState {
+    fn runtime(&self) -> &RuntimeState;
+    /// The runtime extension's state, mutably.
+    fn runtime_mut(&mut self) -> &mut RuntimeState;
+    fn completions(&self) -> CompletionQueue;
+    fn take_pending(&mut self, id: u64) -> Option<Pending>;
+    /// See [`RuntimeState::create`].
+    fn create_runtime(&mut self, owner: ScopeKey, choice: BackendChoice, entries: Option<u32>) -> Result<(u32, Backend), NativeError>;
+    /// Spawns the task `make(op id)` builds on the runtime of `pending` and registers `pending`.
+    fn start(&mut self, pending: Pending, make: impl FnOnce(u64) -> Task) -> Result<(), NativeError>;
+    fn start_timer(&mut self, owner: ScopeKey, token: u32, duration: Duration, pending: Pending) -> Result<(), NativeError>;
+    /// Cancels just one timer, leaving all other operations of the runtime running.
+    fn cancel_timer(&mut self, owner: ScopeKey, runtime: u32, token: u32) -> Result<Option<Pending>, NativeError>;
+    fn timer_now(&self, owner: ScopeKey, runtime: u32) -> Result<f64, NativeError>;
+    /// Starts closing runtime `id`: its tasks are dropped (cancelling their ops), its pending
+    /// promises are returned to be rejected with `Canceled`, and `close` becomes the promise that
+    /// resolves once the loop is quiet and the guests' held values are released.
+    fn begin_close(&mut self, owner: ScopeKey, id: u32, close: Pending) -> Result<Vec<Pending>, NativeError>;
+    /// The loop of the open runtime `io` of `owner`; `BadHandle` for an unknown, foreign or closing one.
+    fn loop_of(&self, owner: ScopeKey, io: u32) -> Result<Rc<Loop>, NativeError>;
+    /// Spawns `task` on the open runtime `runtime`, detached; the handle aborts it.
+    fn spawn_detached(&self, runtime: u32, task: Task) -> Result<origine_io::rt::AbortHandle, NativeError>;
+}
+
+impl RuntimeHost for HostState {
+    fn runtime(&self) -> &RuntimeState {
         self.ext(&SLOT).expect("the runtime extension is in the registry")
     }
 
-    /// The runtime extension's state, mutably.
-    pub(crate) fn runtime_mut(&mut self) -> &mut RuntimeState {
+    fn runtime_mut(&mut self) -> &mut RuntimeState {
         self.ext_mut(&SLOT).expect("the runtime extension is in the registry")
     }
 
-    pub(crate) fn completions(&self) -> CompletionQueue {
+    fn completions(&self) -> CompletionQueue {
         self.runtime().completions()
     }
 
-    pub(crate) fn take_pending(&mut self, id: u64) -> Option<Pending> {
+    fn take_pending(&mut self, id: u64) -> Option<Pending> {
         self.runtime_mut().take_pending(id)
     }
 
-    /// See [`RuntimeState::create`].
-    pub fn create_runtime(&mut self, owner: ScopeKey, choice: BackendChoice, entries: Option<u32>) -> Result<(u32, Backend), NativeError> {
+    fn create_runtime(&mut self, owner: ScopeKey, choice: BackendChoice, entries: Option<u32>) -> Result<(u32, Backend), NativeError> {
         self.runtime_mut().create(owner, choice, entries)
     }
 
-    /// Spawns the task `make(op id)` builds on the runtime of `pending` and registers `pending`.
-    pub(crate) fn start(&mut self, pending: Pending, make: impl FnOnce(u64) -> Task) -> Result<(), NativeError> {
+    fn start(&mut self, pending: Pending, make: impl FnOnce(u64) -> Task) -> Result<(), NativeError> {
         self.runtime_mut().start(pending, make)
     }
 
-    pub(crate) fn start_timer(&mut self, owner: ScopeKey, token: u32, duration: Duration, pending: Pending) -> Result<(), NativeError> {
+    fn start_timer(&mut self, owner: ScopeKey, token: u32, duration: Duration, pending: Pending) -> Result<(), NativeError> {
         self.runtime_mut().start_timer(owner, token, duration, pending)
     }
 
-    /// Cancels just one timer, leaving all other operations of the runtime running.
-    pub(crate) fn cancel_timer(&mut self, owner: ScopeKey, runtime: u32, token: u32) -> Result<Option<Pending>, NativeError> {
+    fn cancel_timer(&mut self, owner: ScopeKey, runtime: u32, token: u32) -> Result<Option<Pending>, NativeError> {
         let state = self.runtime_mut();
         state.open_runtime(owner, runtime)?;
         let Some((id, abort)) = state.timers.remove(&(runtime, token)) else { return Ok(None) };
@@ -504,16 +524,13 @@ impl HostState {
         Ok(state.take_pending(id))
     }
 
-    pub(crate) fn timer_now(&self, owner: ScopeKey, runtime: u32) -> Result<f64, NativeError> {
+    fn timer_now(&self, owner: ScopeKey, runtime: u32) -> Result<f64, NativeError> {
         let state = self.runtime();
         state.open_runtime(owner, runtime)?;
         Ok(state.clock_start.elapsed().as_secs_f64() * 1000.0)
     }
 
-    /// Starts closing runtime `id`: its tasks are dropped (cancelling their ops), its pending
-    /// promises are returned to be rejected with `Canceled`, and `close` becomes the promise that
-    /// resolves once the loop is quiet and the guests' held values are released.
-    pub(crate) fn begin_close(&mut self, owner: ScopeKey, id: u32, close: Pending) -> Result<Vec<Pending>, NativeError> {
+    fn begin_close(&mut self, owner: ScopeKey, id: u32, close: Pending) -> Result<Vec<Pending>, NativeError> {
         self.runtime().open_runtime(owner, id)?;
         let canceled = cancel_runtime(self, id);
         let state = self.runtime_mut();
@@ -524,13 +541,11 @@ impl HostState {
         Ok(canceled)
     }
 
-    /// The loop of the open runtime `io` of `owner`; `BadHandle` for an unknown, foreign or closing one.
-    pub(crate) fn loop_of(&self, owner: ScopeKey, io: u32) -> Result<Rc<Loop>, NativeError> {
+    fn loop_of(&self, owner: ScopeKey, io: u32) -> Result<Rc<Loop>, NativeError> {
         Ok(Rc::clone(&self.runtime().open_runtime(owner, io)?.lp))
     }
 
-    /// Spawns `task` on the open runtime `runtime`, detached; the handle aborts it.
-    pub(crate) fn spawn_detached(&self, runtime: u32, task: Task) -> Result<origine_io::rt::AbortHandle, NativeError> {
+    fn spawn_detached(&self, runtime: u32, task: Task) -> Result<origine_io::rt::AbortHandle, NativeError> {
         let entry = match self.runtime().entries.get(&runtime) {
             Some(entry) if entry.is_open() => entry,
             _ => return Err(NativeError::Errno(errno::BAD_HANDLE)),

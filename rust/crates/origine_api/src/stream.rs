@@ -20,6 +20,7 @@ use crate::native::{host_mut, host_ref};
 use crate::runtime::Op;
 use crate::net::SockAddr;
 use crate::{FromJs, HostState, class, native, pinned, sub};
+use crate::runtime::RuntimeHost as _;
 
 /// Longest single `read(length)`.
 const MAX_READ: f64 = (1u64 << 28) as f64;

@@ -30,6 +30,8 @@ use crate::runtime::Op;
 use crate::net::{SEND_FLAGS, Socket, new_datagram, new_stream, sockaddr_bytes};
 use crate::sockstream::SocketTransport;
 use crate::{HostState, class, native};
+use crate::io::IoHost as _;
+use crate::runtime::RuntimeHost as _;
 
 /// Largest datagram answer read (EDNS is not used, so servers cut at 512 and set TC; this leaves room).
 const DATAGRAM: usize = 4096;

@@ -362,7 +362,7 @@ const FAILURE: &str = "origine:class.failure";
 
 /// `error` as the guest sees it in the current realm: the realm's error class instance when an installer
 /// registered the converter (errno failures only), else the plain value of `native::error_value`.
-pub(crate) fn guest_error<'s>(scope: &mut v8::PinScope<'s, '_>, error: NativeError) -> v8::Local<'s, v8::Value> {
+pub fn guest_error<'s>(scope: &mut v8::PinScope<'s, '_>, error: NativeError) -> v8::Local<'s, v8::Value> {
     let errno = error.code().is_some();
     let value = crate::native::error_value(scope, error);
     if !errno {

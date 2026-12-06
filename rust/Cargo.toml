@@ -36,6 +36,7 @@ origine_alloc = { path = "crates/origine_alloc" }
 origine_api_core = { path = "crates/origine_api_core" }
 origine_api_fs = { path = "crates/origine_api_fs" }
 origine_api = { path = "crates/origine_api" }
+origine_ext = { path = "crates/origine_ext" }
 origine_api_macros = { path = "crates/origine_api_macros" }
 
 # Enforced by `just check-rust` (clippy -D warnings). Every unsafe block needs a `// SAFETY:`
@@ -96,6 +97,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.origine_api]
+opt-level = 3
+
+[profile.release.package.origine_ext]
 opt-level = 3
 
 [profile.release.package.oxc_parser]

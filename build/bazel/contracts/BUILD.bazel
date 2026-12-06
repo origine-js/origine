@@ -24,7 +24,7 @@ BINDGEN = {
     "io-sys": ("//src:io/include/origine_io.h", "rust/crates/origine_io/src/sys_gen.rs"),
     "oxc-abi": ("//rust/crates/origine_oxc:include/origine_oxc.h", "rust/crates/origine_oxc/src/header_abi.rs"),
     "repl-abi": ("//rust/crates/origine_repl:include/origine_repl.h", "rust/crates/origine_repl/src/header_abi.rs"),
-    "api-abi": ("//rust/crates/origine_api:include/origine_api.h", "rust/crates/origine_api/src/abi_gen.rs"),
+    "api-abi": ("//rust/crates/origine_ext:include/origine_api.h", "rust/crates/origine_ext/src/abi_gen.rs"),
 }
 
 GENERATED = ZIG_GENERATED + [out for _, out in BINDGEN.values()]
@@ -39,7 +39,7 @@ COMMITTED = {
     "rust/crates/origine_io/src/sys_gen.rs": "//rust/crates/origine_io:src/sys_gen.rs",
     "rust/crates/origine_oxc/src/header_abi.rs": "//rust/crates/origine_oxc:src/header_abi.rs",
     "rust/crates/origine_repl/src/header_abi.rs": "//rust/crates/origine_repl:src/header_abi.rs",
-    "rust/crates/origine_api/src/abi_gen.rs": "//rust/crates/origine_api:src/abi_gen.rs",
+    "rust/crates/origine_ext/src/abi_gen.rs": "//rust/crates/origine_ext:src/abi_gen.rs",
 }
 
 # bindgen's formatter, with the checkout's rustfmt.toml.
@@ -105,7 +105,7 @@ py_binary(
     for name, source, header, include in [
         ("oxc", "//src:api/transform/oxc_abi_check.c", "//rust/crates/origine_oxc:include/origine_oxc.h", "rust/crates/origine_oxc/include"),
         ("repl", "//src:repl/repl_abi_check.c", "//rust/crates/origine_repl:include/origine_repl.h", "rust/crates/origine_repl/include"),
-        ("api", "//src:api/api_abi_check.c", "//rust/crates/origine_api:include/origine_api.h", "rust/crates/origine_api/include"),
+        ("api", "//src:api/api_abi_check.c", "//rust/crates/origine_ext:include/origine_api.h", "rust/crates/origine_ext/include"),
     ]
 ]
 
@@ -127,6 +127,7 @@ py_test(
         "//rust/crates/origine_api_fs:rust_sources",
         "//rust/crates/origine_api_macros:rust_sources",
         "//rust/crates/origine_dns:rust_sources",
+        "//rust/crates/origine_ext:rust_sources",
         "//rust/crates/origine_gen:rust_sources",
         "//rust/crates/origine_h2:rust_sources",
         "//rust/crates/origine_io:rust_sources",
@@ -147,6 +148,7 @@ py_test(
         "//build:extensions.bzl",
         "//rust:Cargo.toml",
         "//rust/crates/origine_api:rust_sources",
+        "//rust/crates/origine_ext:rust_sources",
         "//src:ext/index.zig",
         ":glue",
     ],

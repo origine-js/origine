@@ -43,6 +43,8 @@ use crate::io::IoCore;
 use crate::native::host_mut;
 use crate::net::{ADDR_CAP, PEEK, SockAddr, Socket, prepare};
 use crate::{HostState, IntoJs, class, pinned};
+use crate::io::IoHost as _;
+use crate::runtime::RuntimeHost as _;
 
 /// Bytes offered to one receive (the most a `data` event carries).
 pub(crate) const CHUNK: usize = 16 * 1024;
@@ -339,8 +341,13 @@ impl Hub {
     }
 }
 
-impl HostState {
+trait SubHost {
     /// The hub of `conn`, made on first use.
+    fn hub_of(&mut self, scope_parts: Option<(v8::Global<v8::Context>, Option<v8::Global<v8::Object>>)>, conn: &Rc<Conn>) -> Option<u32>;
+    fn spawn_pump(&self, conn: &Conn, task: Task) -> Result<(), NativeError>;
+}
+
+impl SubHost for HostState {
     fn hub_of(&mut self, scope_parts: Option<(v8::Global<v8::Context>, Option<v8::Global<v8::Object>>)>, conn: &Rc<Conn>) -> Option<u32> {
         if let Some(id) = conn.flow.hub.get() {
             return Some(id);

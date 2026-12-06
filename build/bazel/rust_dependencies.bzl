@@ -26,6 +26,7 @@ _DEPS = {
             "@crates//:hickory_proto_0_25_2"
         ]
     },
+    "origine_ext": {},
     "origine_gen": {
         "normal": [
             "@crates//:bindgen_0_72_1"
@@ -114,6 +115,7 @@ _FEATURES = {
     "origine_api_fs": [],
     "origine_api_macros": [],
     "origine_dns": [],
+    "origine_ext": [],
     "origine_gen": [],
     "origine_h2": [],
     "origine_io": [],

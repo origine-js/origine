@@ -61,16 +61,16 @@ pub fn from_js(input: TokenStream) -> Result<TokenStream> {
     for field in fields {
         let ident = field.ident.as_ref().expect("named field");
         let key = js_name(field)?;
-        reads.push(quote! { #ident: ::origine_api::decode::property(scope, object, #key, index)? });
+        reads.push(quote! { #ident: ::origine_ext::decode::property(scope, object, #key, index)? });
     }
     Ok(quote! {
-        impl<#s> ::origine_api::FromJs<#s> for #target {
+        impl<#s> ::origine_ext::FromJs<#s> for #target {
             fn from_js(
-                scope: &mut ::origine_api::v8::PinScope<#s, '_>,
-                value: ::origine_api::v8::Local<#s, ::origine_api::v8::Value>,
+                scope: &mut ::origine_ext::v8::PinScope<#s, '_>,
+                value: ::origine_ext::v8::Local<#s, ::origine_ext::v8::Value>,
                 index: usize,
-            ) -> ::core::result::Result<Self, ::origine_api::ArgError> {
-                let object = ::origine_api::decode::object_arg(value, index)?;
+            ) -> ::core::result::Result<Self, ::origine_ext::ArgError> {
+                let object = ::origine_ext::decode::object_arg(value, index)?;
                 ::core::result::Result::Ok(Self { #(#reads),* })
             }
         }
@@ -88,17 +88,17 @@ pub fn into_js(input: TokenStream) -> Result<TokenStream> {
     for field in fields {
         let ident = field.ident.as_ref().expect("named field");
         let key = js_name(field)?;
-        writes.push(quote! { ::origine_api::encode::set(scope, object, #key, self.#ident)?; });
+        writes.push(quote! { ::origine_ext::encode::set(scope, object, #key, self.#ident)?; });
     }
     Ok(quote! {
-        impl<'s> ::origine_api::IntoJs<'s> for #name {
+        impl<'s> ::origine_ext::IntoJs<'s> for #name {
             fn into_js(
                 self,
-                scope: &mut ::origine_api::v8::PinScope<'s, '_>,
-            ) -> ::core::result::Result<::origine_api::v8::Local<'s, ::origine_api::v8::Value>, ::origine_api::NativeError> {
-                let object = ::origine_api::encode::new_object(scope);
+                scope: &mut ::origine_ext::v8::PinScope<'s, '_>,
+            ) -> ::core::result::Result<::origine_ext::v8::Local<'s, ::origine_ext::v8::Value>, ::origine_ext::NativeError> {
+                let object = ::origine_ext::encode::new_object(scope);
                 #(#writes)*
-                ::origine_api::encode::freeze(scope, object)
+                ::origine_ext::encode::freeze(scope, object)
             }
         }
     })
@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn from_js_borrows_for_its_lifetime() {
         let out = text(from_js(quote! { struct Opts<'a> { roots: &'a RootPki } }));
-        assert!(out.contains("impl < 'a > :: origine_api :: FromJs < 'a > for Opts < 'a >"), "{out}");
+        assert!(out.contains("impl < 'a > :: origine_ext :: FromJs < 'a > for Opts < 'a >"), "{out}");
         assert!(out.contains("PinScope < 'a , '_ >"), "{out}");
     }
 }

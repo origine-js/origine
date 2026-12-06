@@ -19,6 +19,7 @@ use std::task::Waker;
 use origine_api_core::{ArgError, NativeError, errno};
 
 use crate::{FromJs, HostState, IntoJs, native};
+use crate::io::IoHost as _;
 
 /// `MSG_NOSIGNAL` on Linux; macOS has none (the socket gets `SO_NOSIGPIPE` instead).
 pub(crate) const SEND_FLAGS: u32 = if cfg!(target_os = "linux") { 0x4000 } else { 0 };

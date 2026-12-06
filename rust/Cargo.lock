@@ -877,6 +877,7 @@ dependencies = [
  "origine_api_fs",
  "origine_api_macros",
  "origine_dns",
+ "origine_ext",
  "origine_h2",
  "origine_io",
  "origine_tls",
@@ -912,6 +913,17 @@ version = "0.1.0"
 dependencies = [
  "hickory-proto",
  "pollster",
+]
+
+[[package]]
+name = "origine_ext"
+version = "0.1.0"
+dependencies = [
+ "origine_api_core",
+ "origine_api_fs",
+ "origine_api_macros",
+ "origine_io",
+ "v8",
 ]
 
 [[package]]

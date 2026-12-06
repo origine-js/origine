@@ -12,7 +12,7 @@ use std::time::Duration;
 use origine_api_core::{NativeError, errno};
 
 use crate::ext::Slot;
-use crate::registry::EXTENSIONS;
+use crate::registry::extensions;
 
 /// What every extension shares: the isolate this state belongs to and the templates of the Rust-defined classes.
 pub struct Core {
@@ -35,8 +35,7 @@ fn unexpected() -> NativeError {
 impl HostState {
     /// A state with every extension's slot filled; it allows nothing until the `configure` hooks ran.
     pub fn new() -> HostState {
-        crate::registry::install();
-        let slots = EXTENSIONS.iter().map(|extension| extension.hooks.state_new.map(|new| new())).collect();
+        let slots = extensions().iter().map(|extension| extension.hooks.state_new.map(|new| new())).collect();
         HostState { core: Core { isolate: 0, classes: HashMap::new() }, slots }
     }
 
@@ -73,25 +72,25 @@ impl HostState {
 
     /// Items that keep the host alive: the sum of every extension's `work`.
     pub fn live_items(&self) -> i64 {
-        EXTENSIONS.iter().filter_map(|extension| extension.hooks.work).map(|work| work(self)).sum::<usize>() as i64
+        extensions().iter().filter_map(|extension| extension.hooks.work).map(|work| work(self)).sum::<usize>() as i64
     }
 
     /// Whether something can be run or delivered now without waiting.
-    pub(crate) fn any_ready(&self) -> bool {
-        EXTENSIONS.iter().filter_map(|extension| extension.hooks.ready).any(|ready| ready(self))
+    pub fn any_ready(&self) -> bool {
+        extensions().iter().filter_map(|extension| extension.hooks.ready).any(|ready| ready(self))
     }
 
     /// Releases every V8 `Global` and queued value (the `state_drop` hooks, last extension first), then cancels
     /// every runtime and runs the loops until quiet (`runtime`'s `shutdown`), then the other `shutdown` hooks.
     /// Idempotent. The detach function calls it before `Runtime.destroy`.
     pub fn drop_all(&mut self) {
-        for extension in EXTENSIONS.iter().rev() {
+        for extension in extensions().iter().rev() {
             if let Some(state_drop) = extension.hooks.state_drop {
                 state_drop(self);
             }
         }
         self.core.classes.clear();
-        let Some((runtime, others)) = EXTENSIONS.split_first() else { return };
+        let Some((runtime, others)) = extensions().split_first() else { return };
         if let Some(shutdown) = runtime.hooks.shutdown {
             shutdown(self);
         }
@@ -122,7 +121,7 @@ pub fn poll(scope: &mut v8::PinScope<'_, '_, ()>, block: bool, timeout: Option<D
     let mut ran = turn(scope);
     if block && ran == 0 {
         let Some(host) = scope.get_slot_mut::<HostState>() else { return 0 };
-        if let Some(wait) = EXTENSIONS.iter().find_map(|extension| extension.hooks.wait) {
+        if let Some(wait) = extensions().iter().find_map(|extension| extension.hooks.wait) {
             wait(host, timeout);
         }
         ran += turn(scope);
@@ -134,10 +133,10 @@ pub fn poll(scope: &mut v8::PinScope<'_, '_, ()>, block: bool, timeout: Option<D
 /// The `tick` hooks, then the `deliver` hooks, each in registry order; returns how many promises or handlers ran.
 fn turn(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
     let mut ran = 0;
-    for tick in EXTENSIONS.iter().filter_map(|extension| extension.hooks.tick) {
+    for tick in extensions().iter().filter_map(|extension| extension.hooks.tick) {
         ran += tick(scope);
     }
-    for deliver in EXTENSIONS.iter().filter_map(|extension| extension.hooks.deliver) {
+    for deliver in extensions().iter().filter_map(|extension| extension.hooks.deliver) {
         ran += deliver(scope);
     }
     ran

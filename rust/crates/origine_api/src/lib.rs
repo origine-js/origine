@@ -17,53 +17,33 @@
 extern crate self as origine_api;
 
 mod channel;
-pub mod class;
 mod conn;
-pub mod decode;
 #[cfg(feature = "dns")]
 mod dns;
-pub mod encode;
-pub mod ext;
 #[cfg(feature = "http")]
 mod fields;
 mod fs;
-mod gc;
 #[cfg(feature = "http")]
 mod h2;
-pub mod host;
 #[cfg(feature = "http")]
 mod http;
 mod io;
 pub mod message;
-pub mod native;
 mod net;
-pub mod pinned;
-mod registry;
+pub(crate) mod extensions;
 pub mod runtime;
 #[cfg(any(feature = "tls", feature = "http", feature = "dns"))]
 mod sockstream;
 mod stream;
 mod sub;
-mod sys;
 #[cfg(feature = "tls")]
 mod tls;
 mod udp;
 
-// CONTRACT (docs/contracts.md, surfaces B and C): `include/origine_api.h` is the source of truth;
-// `abi_gen.rs` is generated from it (`just gen-contracts`). The structs are used as they are, and
-// the `extern "C"` functions below and in `registry.rs` must have exactly the declared signatures
-// (`abi_signatures`).
-#[rustfmt::skip]
-#[allow(non_camel_case_types, dead_code, clashing_extern_declarations, unsafe_op_in_unsafe_fn, clippy::all, clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
-mod abi_gen;
-
-pub use decode::{ArrayBufferArg, FromJs};
-pub use encode::IntoJs;
-pub use host::HostState;
-pub use origine_api_core::{ArgError, NativeError};
-pub use origine_api_macros::{FromJs, IntoJs, class, extension, native};
-/// The `v8` crate, re-exported for `#[native]`'s generated code.
-pub use v8;
+// The support crate: `#[native]`'s runtime, the Host state, the extension table and the conversions. Re-exported
+// whole so that the modules here (and the macros' `::origine_api::..` paths) keep working until each extension
+// is peeled into its own crate.
+pub use origine_ext::*;
 
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -85,7 +65,7 @@ pub unsafe extern "C" fn origine_api_attach_isolate(isolate: *mut c_void) -> boo
         }
         // SAFETY: as above; the annex now exists so the reference is valid for this call only.
         let mut isolate = unsafe { v8::Isolate::from_raw_ptr(ptr) };
-        registry::install();
+        origine_ext::registry::install(extensions::EXTENSIONS);
         // A state that cannot be made (no wake channel) leaves nothing attached.
         let Ok(mut state) = catch_unwind(HostState::new) else {
             // SAFETY: undo the annex attached above; nothing else was set up.
@@ -122,9 +102,6 @@ pub unsafe extern "C" fn origine_api_detach_isolate(isolate: *mut c_void) {
     });
 }
 
-/// What the embedder allows, passed to [`origine_api_configure`] (`origine_api_cfg` in the header).
-pub use abi_gen::origine_api_cfg as OriginCfg;
-
 fn with_host<R>(isolate: *mut c_void, default: R, body: impl FnOnce(&mut HostState) -> R) -> R {
     catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: the caller of the entry point guarantees `isolate` is live with our annex attached.
@@ -150,7 +127,7 @@ pub unsafe extern "C" fn origine_api_configure(isolate: *mut c_void, cfg: *const
     // SAFETY: the caller guarantees `cfg` is valid for this call.
     let cfg = unsafe { &*cfg };
     with_host(isolate, (), |host| {
-        for configure in registry::EXTENSIONS.iter().filter_map(|extension| extension.hooks.configure) {
+        for configure in origine_ext::registry::extensions().iter().filter_map(|extension| extension.hooks.configure) {
             configure(host, cfg);
         }
     });
@@ -234,7 +211,7 @@ pub extern "C" fn origine_api_wake(isolate: *mut c_void) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn origine_api_realm_release(isolate: *mut c_void, scope_key: usize) {
     with_host(isolate, (), |host| {
-        for release in registry::EXTENSIONS.iter().rev().filter_map(|extension| extension.hooks.realm_release) {
+        for release in origine_ext::registry::extensions().iter().rev().filter_map(|extension| extension.hooks.realm_release) {
             release(host, native::ScopeKey(scope_key));
         }
     });
@@ -244,7 +221,7 @@ pub unsafe extern "C" fn origine_api_realm_release(isolate: *mut c_void, scope_k
 /// array only type-checks when both fn items coerce to one fn pointer type.
 #[allow(dead_code)]
 fn abi_signatures() {
-    use abi_gen as h;
+    use origine_ext::abi_gen as h;
     let _ = [h::origine_api_attach_isolate, origine_api_attach_isolate];
     let _ = [h::origine_api_detach_isolate, origine_api_detach_isolate];
     let _ = [h::origine_api_configure, origine_api_configure];
@@ -255,9 +232,9 @@ fn abi_signatures() {
     let _ = [h::origine_api_wake, origine_api_wake];
     let _ = [h::origine_api_channel_close, channel::origine_api_channel_close];
     let _ = [h::origine_api_stash_discard, channel::origine_api_stash_discard];
-    let _ = [h::origine_api_ext_count, registry::origine_api_ext_count];
-    let _ = [h::origine_api_ext_get, registry::origine_api_ext_get];
+    let _ = [h::origine_api_ext_count, extensions::origine_api_ext_count];
+    let _ = [h::origine_api_ext_get, extensions::origine_api_ext_get];
     let _ = [h::origine_api_realm_release, origine_api_realm_release];
-    let _ = [h::origine_api_natives_count, registry::origine_api_natives_count];
-    let _ = [h::origine_api_natives_get, registry::origine_api_natives_get];
+    let _ = [h::origine_api_natives_count, extensions::origine_api_natives_count];
+    let _ = [h::origine_api_natives_get, extensions::origine_api_natives_get];
 }

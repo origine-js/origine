@@ -13,6 +13,7 @@ use v8::{ValueDeserializerHelper, ValueSerializerHelper};
 
 use crate::channel;
 use crate::host::HostState;
+use crate::channel::ChannelHost as _;
 
 type Store = v8::SharedRef<v8::BackingStore>;
 

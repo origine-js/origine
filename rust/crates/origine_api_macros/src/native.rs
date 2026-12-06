@@ -205,20 +205,20 @@ pub(crate) fn call_body(call: TokenStream, params: &[Param], rejects_decode: boo
                 let var = format_ident!("__arg{}", position);
                 let ty = anonymous_lifetimes(ty);
                 decode.push(quote! {
-                    let #var: #ty = ::origine_api::FromJs::from_args(scope, args, __index)?;
-                    __index += ::origine_api::decode::arity_of(&#var);
+                    let #var: #ty = ::origine_ext::FromJs::from_args(scope, args, __index)?;
+                    __index += ::origine_ext::decode::arity_of(&#var);
                 });
                 call_args.push(quote! { #var });
             }
             Param::Host { mutable } => {
                 let getter = if *mutable { quote!(host_mut) } else { quote!(host_ref) };
-                host_fetch = Some(quote! { let __host = ::origine_api::native::#getter(scope)?; });
+                host_fetch = Some(quote! { let __host = ::origine_ext::native::#getter(scope)?; });
                 call_args.push(quote! { __host });
             }
             Param::Scope => call_args.push(quote! { scope }),
             Param::Key => {
                 let var = format_ident!("__key{}", position);
-                keys.push(quote! { let #var = ::origine_api::native::scope_key(args); });
+                keys.push(quote! { let #var = ::origine_ext::native::scope_key(args); });
                 call_args.push(quote! { #var });
             }
         }
@@ -236,7 +236,7 @@ pub(crate) fn call_body(call: TokenStream, params: &[Param], rejects_decode: boo
                 #prologue
                 #host_fetch
                 let __out = #call(#(#call_args),*);
-                ::origine_api::IntoJs::into_js(__out, scope)
+                ::origine_ext::IntoJs::into_js(__out, scope)
             })
         }
     } else {
@@ -244,7 +244,7 @@ pub(crate) fn call_body(call: TokenStream, params: &[Param], rejects_decode: boo
             #prologue
             #host_fetch
             let __out = #call(#(#call_args),*);
-            ::origine_api::IntoJs::into_js(__out, scope)
+            ::origine_ext::IntoJs::into_js(__out, scope)
         }
     }
 }
@@ -289,19 +289,19 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = #safety_doc]
-        #vis unsafe extern "C" fn #raw(info: *const ::origine_api::v8::FunctionCallbackInfo) {
+        #vis unsafe extern "C" fn #raw(info: *const ::origine_ext::v8::FunctionCallbackInfo) {
             // SAFETY: forwarded from this function's contract: `info` is the callback info V8 passed.
             unsafe {
-                ::origine_api::native::run_sync(info, |scope, args| {
+                ::origine_ext::native::run_sync(info, |scope, args| {
                     #body
                 })
             }
         }
 
         #[doc = "The callback and side effect of the native, for registration."]
-        pub(crate) const #table: ::origine_api::native::RawNative = ::origine_api::native::RawNative {
+        pub(crate) const #table: ::origine_ext::native::RawNative = ::origine_ext::native::RawNative {
             callback: #raw,
-            side_effect: ::origine_api::native::SideEffect::#side_effect,
+            side_effect: ::origine_ext::native::SideEffect::#side_effect,
             path: #path,
         };
     })
@@ -350,7 +350,7 @@ mod tests {
         );
         assert!(out.contains("native :: scope_key (args)"), "{out}");
         assert!(out.contains("f (scope , __key1 , __arg2)"), "{out}");
-        assert!(out.contains("__arg2 : u32 = :: origine_api :: FromJs :: from_args (scope , args , __index)"), "{out}");
+        assert!(out.contains("__arg2 : u32 = :: origine_ext :: FromJs :: from_args (scope , args , __index)"), "{out}");
         let out = text(quote!(side_effect = "none", path = "t.f"), quote! { fn g<'s>(b: ArrayBufferArg<'s>) {} });
         assert!(out.contains("__arg0 : ArrayBufferArg < '_ > ="), "{out}");
     }

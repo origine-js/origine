@@ -1,0 +1,33 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//build/bazel:opt.bzl", "rust_opt")
+load("//build/bazel:rust_dependencies.bzl", "registry_deps")
+
+# No rust_test run: the crate links V8 (its pure-Rust logic is tested in origine_api_core).
+rust_library(
+    name = "origine_ext",
+    lint_config = "//rust:lints",
+    srcs = glob(["src/**/*.rs"]),
+    crate_root = "src/lib.rs",
+    rustc_flags = rust_opt("origine_ext"),
+    deps = [
+        "//lib/v8_zig/rusty_v8:v8",
+        "//rust/crates/origine_api_core",
+        "//rust/crates/origine_api_fs",
+        "//rust/crates/origine_io",
+    ] + registry_deps("origine_ext"),
+    proc_macro_deps = ["//rust/crates/origine_api_macros"],
+    visibility = ["//visibility:public"],
+)
+
+# Sources for the contract checks (//build/bazel/contracts).
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+exports_files(["include/origine_api.h", "src/abi_gen.rs"], visibility = ["//build/bazel/contracts:__pkg__"])
+
+# Lint-only, as for origine_api: clippy sees the cfg(test) code and nothing runs it.
+rust_test(
+    name = "ext_test",
+    lint_config = "//rust:lints",
+    crate = ":origine_ext",
+    tags = ["manual"],
+)

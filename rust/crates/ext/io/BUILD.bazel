@@ -5,11 +5,12 @@ load("//build/bazel:opt.bzl", "rust_opt")
 
 # No rust_test: the crate links V8 (its pure-Rust logic is tested in origine_api_core).
 rust_library(
-    name = "origine_api",
+    name = "io",
     lint_config = "//rust:lints",
     srcs = glob(["src/**/*.rs"]),
+    crate_name = "origine_ext_io",
     crate_root = "src/lib.rs",
-    rustc_flags = rust_opt("origine_api"),
+    rustc_flags = rust_opt("origine_ext_io"),
     # Cargo feature `tls` (the TLS stream classes), from //build/bazel/settings.
     crate_features = if_ext("tls", ["tls"]),
     deps = [
@@ -20,7 +21,7 @@ rust_library(
         "//rust/crates/origine_ext",
         "//rust/crates/origine_io",
         "//rust/crates/origine_transport",
-    ] + if_ext("tls", ["//rust/crates/origine_tls"]) + registry_deps("origine_api"),
+    ] + if_ext("tls", ["//rust/crates/origine_tls"]) + registry_deps("origine_ext_io"),
     proc_macro_deps = ["//rust/crates/origine_api_macros"],
     visibility = ["//visibility:public"],
 )
@@ -31,9 +32,9 @@ filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//
 # Lint-only: clippy sees the cfg(test) code (`just check-rust` names it, `manual` keeps it out of wildcards). It is
 # never run: it would link V8, and the pure-Rust logic is tested in origine_api_core.
 rust_test(
-    name = "api_test",
+    name = "io_test",
     lint_config = "//rust:lints",
-    crate = ":origine_api",
+    crate = ":io",
     crate_features = if_ext("tls", ["tls"]),
     tags = ["manual"],
 )

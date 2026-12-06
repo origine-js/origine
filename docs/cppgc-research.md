@@ -51,7 +51,7 @@ V8 sources checked: `lib/v8_zig/.lp-cache/v8-15.8.30` (the version `lib/v8_zig/j
 
 ## 4. Recommended design (minimal)
 Use the default CppHeap; do not touch Zig `CreateParams`. Do it all in origine_api, Deno-style:
-1. `rust/crates/origine_api/src/gc.rs` (new): `Wrapped<T> { kind: TypeId, value: T }` implementing
+1. `rust/crates/origine_ext/src/gc.rs` (new): `Wrapped<T> { kind: TypeId, value: T }` implementing
    `GarbageCollected` (trace no-op for plain values); `wrap<T>(scope, T) -> Local<Object>` and
    `unwrap<T>(isolate, Local<Value>) -> Option<UnsafePtr<..>>` with one origine tag + `TypeId` check.
 2. Per-isolate `Global<FunctionTemplate>` (or `ObjectTemplate`) created lazily in `HostState` on first wrap,
@@ -60,7 +60,7 @@ Use the default CppHeap; do not touch Zig `CreateParams`. Do it all in origine_a
    consumers take the wrapper and `unwrap` it; delete `tls.release`/`dns.release` (`tls.rs:216-222`,
    `dns.rs:296`) and the `FinalizationRegistry` blocks in `src/js/glue/{tls,dns}.js`. Async natives
    root the value (`Persistent`) or clone an `Arc` out before awaiting.
-4. Update `rust/crates/origine_api/docs/natives.md` and follow `docs/api-guidelines.md` for the change.
+4. Update `rust/crates/ext/io/docs/natives.md` and follow `docs/api-guidelines.md` for the change.
 Risks:
 - Drop runs inside GC (any allocation point, maybe during a native that holds `&mut HostState`): the
   dropped Rust value must not touch `HostState`, V8 or the scope tables; keep it self-contained (`Arc`s)
@@ -85,7 +85,7 @@ that opaque object in a JS class (`class RootPki { #handle }`) in `src/js/glue/t
   a class name (`SetClassName`), a throwing constructor, statics on the template, methods and accessors on the
   prototype template, instances from the instance template (`instanceof` works), the `TypeId` unwrap as the only
   brand check. Freezing and the error class are per realm, so the installer native does both once per realm
-  (`class.rs`). So the class is now defined whole in Rust (`#[class]`, `rust/crates/origine_api/docs/natives.md`).
+  (`class.rs`). So the class is now defined whole in Rust (`#[class]`, `rust/crates/ext/io/docs/natives.md`).
 - What stays in JS: members that need the glue's own objects (`TlsClient.connect` takes and makes `api.net`
   sockets; `Resolver.lookup` returns `IpAddr`s and `Resolver.io` the `api.io` handle) are passed to the installer,
   which defines them on the Rust prototype before freezing it. Symbol-keyed members (`Symbol.asyncDispose`) are

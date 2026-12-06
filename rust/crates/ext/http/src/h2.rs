@@ -26,10 +26,10 @@ use origine_io::rt::AbortHandle;
 
 use origine_ext::decode::ArrayBufferArg;
 use crate::fields::HeaderList;
-use origine_api::io::{Closable, Io, IoCore};
+use origine_ext_io::io::{Closable, Io, IoCore};
 use origine_ext::native::{host_mut, host_ref};
 use origine_ext_runtime::Op;
-use origine_api::sockstream::{StreamArg, Under};
+use origine_ext_io::sockstream::{StreamArg, Under};
 use origine_ext::{FromJs, HostState, IntoJs, class, native};
 use crate::HttpHost as _;
 use origine_ext_runtime::RuntimeHost as _;
@@ -578,7 +578,7 @@ impl H2SessionUnshaped {
         if let Some(core) = self.0.borrow_mut().take() {
             core.close();
         }
-        origine_api::stream::resolved(scope)
+        origine_ext_io::stream::resolved(scope)
     }
 
     #[getter]
@@ -755,7 +755,7 @@ impl PullH2Session {
     /// Ends the session now (no GOAWAY; submit one first for a graceful end). Idempotent.
     fn close<'s>(&self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
         self.0.close();
-        origine_api::stream::resolved(scope)
+        origine_ext_io::stream::resolved(scope)
     }
 }
 
@@ -952,7 +952,7 @@ impl EventH2Session {
     /// Ends the session now (no GOAWAY; submit one first for a graceful end). Idempotent.
     fn close<'s>(&self, scope: &mut v8::PinScope<'s, '_>) -> Result<v8::Local<'s, v8::Value>, NativeError> {
         self.0.close();
-        origine_api::stream::resolved(scope)
+        origine_ext_io::stream::resolved(scope)
     }
 }
 

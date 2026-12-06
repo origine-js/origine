@@ -35,7 +35,7 @@ origine_dns = { path = "crates/origine_dns" }
 origine_alloc = { path = "crates/origine_alloc" }
 origine_api_core = { path = "crates/origine_api_core" }
 origine_api_fs = { path = "crates/origine_api_fs" }
-origine_api = { path = "crates/origine_api" }
+origine_ext_io = { path = "crates/ext/io" }
 origine_ext = { path = "crates/origine_ext" }
 origine_ext_runtime = { path = "crates/ext/runtime" }
 origine_ext_channel = { path = "crates/ext/channel" }
@@ -72,7 +72,7 @@ crate-type = ["staticlib"]
 [dependencies]
 origine_oxc = { workspace = true, optional = true }
 origine_alloc.workspace = true
-origine_api.workspace = true
+origine_ext_io.workspace = true
 origine_api_core.workspace = true
 origine_ext.workspace = true
 origine_ext_runtime.workspace = true
@@ -90,7 +90,7 @@ typescript = ["dep:origine_oxc", "origine_repl/typescript"]
 # Networking APIs (docs/http-design.md); `zig build -Dhttp=false` etc. turn them off. They gate nothing yet:
 # the crates that implement them (origine_tls, origine_h2, origine_dns) will hang off these.
 http = ["dep:origine_ext_http", "origine_ext_dns?/http"]
-tls = ["dep:origine_ext_tls", "origine_api/tls", "origine_ext_dns?/tls"]
+tls = ["dep:origine_ext_tls", "origine_ext_io/tls", "origine_ext_dns?/tls"]
 dns = ["dep:origine_ext_dns"]
 
 # Size first: everything is optimized for size (no loop unrolling) except the crates that sit on
@@ -110,7 +110,7 @@ opt-level = 3
 [profile.release.package.origine_api_core]
 opt-level = 3
 
-[profile.release.package.origine_api]
+[profile.release.package.origine_ext_io]
 opt-level = 3
 
 [profile.release.package.origine_ext]

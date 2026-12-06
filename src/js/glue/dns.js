@@ -92,7 +92,7 @@ export default native => {
     }
   }
 
-  // `Resolver` is a class defined in Rust (rust/crates/origine_api/src/dns.rs: `closed`, `close()`); these members
+  // `Resolver` is a class defined in Rust (rust/crates/ext/dns/src/lib.rs: `closed`, `close()`); these members
   // need the glue's own objects (the `api.io` handle, `IpAddr`) and are defined on its prototype by the installer.
   const ios = new WeakMap();
   const resolverMembers = {

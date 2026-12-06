@@ -58,7 +58,7 @@ missing "fs operation" "$here/fs.d.ts" $(rg -o '^      ((dir|file)[A-Z]\w*)\(' -
 
 # The net classes (defined in Rust) and their members: every `#[class(path = "net.X")]` and every fn of those impl
 # blocks under its JS name (an explicit `name = "..."` or the camelCase of the fn; setters pair with their getter).
-rust=$here/../rust/crates/origine_api/src
+rust=$here/../rust/crates/ext/io/src
 net_rs() { cat "$rust/stream.rs" "$rust/udp.rs" "$rust/io.rs"; }
 # shellcheck disable=SC2046
 missing "net class" "$here/net.d.ts" $(net_rs | rg -o 'class\(path = "net\.(\w+)"' -r '$1' | sort -u)

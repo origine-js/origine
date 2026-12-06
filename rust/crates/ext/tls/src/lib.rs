@@ -20,13 +20,13 @@ use origine_api_core::{ArgError, NativeError, errno};
 use origine_tls::{CertProblem, ClientOptions, ServerOptions, TlsError, TlsStream};
 
 use origine_ext::class::Releasable;
-use origine_api::conn::{Conn, Front, Kind};
+use origine_ext_io::conn::{Conn, Front, Kind};
 use origine_ext::decode::ArrayBufferArg;
-use origine_api::io::Io;
-use origine_api::tls_stream::TlsStreamUnshaped;
+use origine_ext_io::io::Io;
+use origine_ext_io::tls_stream::TlsStreamUnshaped;
 use origine_ext_runtime::Op;
-use origine_api::net::Socket;
-use origine_api::sockstream::{StreamArg, Under};
+use origine_ext_io::net::Socket;
+use origine_ext_io::sockstream::{StreamArg, Under};
 use origine_ext::{FromJs, class, native};
 
 /// How `origine_tls` failures reach the guest: one errno per meaning, the detail in `subject`.
@@ -39,7 +39,7 @@ pub fn tls_error_of(e: &TlsError) -> NativeError {
     let detailed = |code: u32, subject: String| NativeError::Errno(code).with_subject(subject);
     match e {
         // A duck-typed stream underneath failed: its own errno.
-        TlsError::Io(e) if let Some(inner) = e.get_ref().and_then(|inner| inner.downcast_ref::<origine_api::sockstream::JsStreamError>()) => {
+        TlsError::Io(e) if let Some(inner) = e.get_ref().and_then(|inner| inner.downcast_ref::<origine_ext_io::sockstream::JsStreamError>()) => {
             inner.native()
         }
         // A TLS stream underneath failed (TLS over TLS).

@@ -1,10 +1,10 @@
 # Async host contract
 
-The agreement between the Rust side (`rust/crates/origine_api*`) and the Zig/JS side (`src/api`,
+The agreement between the Rust side (`rust/crates/ext/io*`) and the Zig/JS side (`src/api`,
 `src/js`, `build.zig`) for asynchronous host work: `api.io` runtimes, async `api.fs`, `api.net` and
 timers. Both sides code against this file. The guest-facing design is in
 [api-design.md](api-design.md); the native table is in
-[natives.md](../rust/crates/origine_api/docs/natives.md); the generated or checked parts of the
+[natives.md](../rust/crates/ext/io/docs/natives.md); the generated or checked parts of the
 C ABI are described in [contracts.md](contracts.md).
 
 The sections below are the original contract (async runtimes and copying fs natives), followed by
@@ -31,7 +31,7 @@ io::ErrorKind mapping in Rust (others stay `Unexpected`): `TimedOut`, `WouldBloc
 `BrokenPipe`, `AddrInUse` -> `AddressInUse`, `NotConnected`; `-ECANCELED` (raw 125 linux/89 macos) -> `Canceled`.
 
 ## Natives (registered in the `native` table; JS glue calls them)
-Rust natives (`#[native]`, `rust/crates/origine_api`), all take plain JS values, none touch the shared errno cell; failures reject (promise natives)
+Rust natives (`#[native]`, `rust/crates/ext/io`), all take plain JS values, none touch the shared errno cell; failures reject (promise natives)
 or throw `OrigineError` subclasses (sync natives):
 - `native.io.create(opts) -> {kind,id,backend}` (sync; creates `io::Loop` + `rt::Runtime` inside HostState; enforces `Config.runtime` ceiling)
 - `native.io.close(ioId) -> Promise<void>`
@@ -46,7 +46,7 @@ or throw `OrigineError` subclasses (sync natives):
 
 ## C ABI between Zig Host and Rust (symbols exported by the Rust staticlib)
 
-The authoritative declaration is `rust/crates/origine_api/include/origine_api.h` (structs `origine_api_cfg`,
+The authoritative declaration is `rust/crates/origine_ext/include/origine_api.h` (structs `origine_api_cfg`,
 `origine_api_native`, the entry points and the natives registry `origine_api_natives_count/get`); the Zig side
 (`src/api/api_abi.zig`) and the Rust side (`abi_gen.rs`) are checked against it (docs/contracts.md, surfaces B and C).
 The sketch below is explanatory only.

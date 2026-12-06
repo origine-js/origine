@@ -61,10 +61,10 @@ tsc := typescript
 # Rust: clippy with warnings denied (`--config=clippy` in .bazelrc, over every local crate; Cargo's [workspace.lints]
 # are applied through //rust:lints: every `unsafe` needs a `// SAFETY:` comment, enforced by
 # clippy::undocumented_unsafe_blocks and friends in rust/Cargo.toml) and Miri over the crates'
-# tests (still Cargo). origine_api (the V8 glue) cannot run under Miri because it links V8; its pure-Rust logic
+# tests (still Cargo). the extension crates (the V8 glue) cannot run under Miri because it links V8; its pure-Rust logic
 # lives in origine_api_core, which is Miri-tested. Miri runs origine_io against its pure-Rust fake of the C API (cfg(miri)).
 check-rust:
-    bazel build --config=clippy //rust/... //rust/crates/origine_api:api_test
+    bazel build --config=clippy //rust/... //rust/crates/ext/io:io_test
     cd rust && MIRIFLAGS="-Zmiri-disable-isolation" cargo miri test --offline --locked -p origine_io -p origine_oxc -p origine_repl -p origine_api_core -p origine_api_fs -p origine_api_macros
 
 # The default release build (release-balanced) stays within the binary budget (docs/http-design.md): 70 MB, stripped

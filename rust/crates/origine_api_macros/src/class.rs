@@ -1,4 +1,4 @@
-//! Expansion of `#[class(...)]` on an impl block: the Rust type becomes a JS class (see `origine_api::class`).
+//! Expansion of `#[class(...)]` on an impl block: the Rust type becomes a JS class (see `origine_ext_io::class`).
 
 use origine_api_core::arg::camel_case;
 use proc_macro2::{Span, TokenStream};

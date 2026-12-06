@@ -34,7 +34,7 @@ pub unsafe extern "C" fn origine_api_attach_isolate(isolate: *mut c_void) -> boo
             return false;
         };
         state.core.isolate = ptr as usize;
-        origine_api::runtime::register_waker(&state, ptr as usize);
+        origine_ext_runtime::register_waker(&state, ptr as usize);
         isolate.set_slot(state);
         true
     });
@@ -191,8 +191,8 @@ fn abi_signatures() {
     let _ = [h::origine_api_has_work, origine_api_has_work];
     let _ = [h::origine_api_pollable, origine_api_pollable];
     let _ = [h::origine_api_wake, origine_api_wake];
-    let _ = [h::origine_api_channel_close, origine_api::channel::origine_api_channel_close];
-    let _ = [h::origine_api_stash_discard, origine_api::channel::origine_api_stash_discard];
+    let _ = [h::origine_api_channel_close, origine_ext_channel::origine_api_channel_close];
+    let _ = [h::origine_api_stash_discard, origine_ext_channel::origine_api_stash_discard];
     let _ = [h::origine_api_ext_count, origine_api_ext_count];
     let _ = [h::origine_api_ext_get, origine_api_ext_get];
     let _ = [h::origine_api_realm_release, origine_api_realm_release];

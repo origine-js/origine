@@ -58,4 +58,4 @@ A `MessageEvent` is `{ identity, data, transfer }`: `identity` is the id of the 
 
 **Closing.** `close()` on a port ends the peer's reads once what was sent is read (`NotConnected` for `recv`, the end of the `for await`, the `close` event) and makes the peer's sends reject `BrokenPipe`. A port belongs to the isolate that has it; when that isolate ends, its ports close, so a peer is never left waiting for a crashed isolate. An event port with a `message` handler keeps the isolate's work pending: `close()` it to let the program end.
 
-Natives: `rust/crates/origine_api/src/channel.rs` (`native.channel.*`), codec in `message.rs`.
+Natives: `rust/crates/ext/channel/src/lib.rs` (`native.channel.*`), codec in `message.rs`.

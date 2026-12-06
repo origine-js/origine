@@ -5,7 +5,7 @@
 # ///
 """CONTRACT (docs/contracts.md, surface B): the guest glue (src/js/glue/*.js) must use exactly the
 natives the Rust registry declares (`#[native(path = "namespace.name")]` in
-rust/crates/origine_api and rust/crates/ext/*, and the class installers of `#[class(path = "namespace.Class")]`).
+rust/crates/ext/*, and the class installers of `#[class(path = "namespace.Class")]`).
   - every registered `namespace.name` is referenced in the glue (as `native.ns.name`, or `ops.name`
     or `file("name", ..)`/`dir("name", ..)` for the async fs ops, which glue/fs.js reaches through `makeAsyncOps(native.fsAsync, ..)`);
   - every `native.<registered namespace>.<name>` the glue mentions is registered;
@@ -26,8 +26,8 @@ from pathlib import Path
 # Not resolve(): under Bazel this is the runfiles tree, whose symlinks must not lead back to the source tree.
 ROOT = Path(__file__).absolute().parent.parent.parent
 CRATES = ROOT / "rust" / "crates"
-# The extensions: `origine_api` until each is peeled, then one crate each under `crates/ext/`.
-SOURCES = [CRATES / "origine_api" / "src", *sorted(CRATES.glob("ext/*/src"))]
+# The extensions: one crate each under `crates/ext/`.
+SOURCES = sorted(CRATES.glob("ext/*/src"))
 GLUE = ROOT / "src" / "js" / "glue"
 
 ATTRIBUTE = re.compile(r"^#\[(native|class)\(")

@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-origine_api = { workspace = true, features = ["tls"] }
+origine_ext_io = { workspace = true, features = ["tls"] }
 origine_ext.workspace = true
 origine_ext_runtime.workspace = true
 origine_api_core.workspace = true

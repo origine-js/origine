@@ -10,7 +10,7 @@ the Zig/Rust agreement is in [async-host-contract.md](async-host-contract.md).
 ## Implementation status
 
 The host lives in `src/api/` (re-exported by `src/api.zig`), the guest JS in `src/js/`, the
-Rust natives in `rust/crates/origine_api*`. Tests: `src/tests/managed/api.zig`. Run an example with
+Rust natives in `rust/crates/ext/io*`. Tests: `src/tests/managed/api.zig`. Run an example with
 `zig build run -- examples/fs/sync-and-async/init.js args...`.
 
 | Area | State |
@@ -133,7 +133,7 @@ interface AsyncFs { kind: 'async'; id: number;                      /* FsOps<Pro
 
 ### 4.3 `net`
 
-Implemented as loopback TCP on an `io` runtime; the reference is [net.md](../src/js/docs/net.md) and the natives are in [natives.md](../rust/crates/origine_api/docs/natives.md). Handles are class instances the guest cannot construct, and every socket belongs to the runtime it was created with. Open: whether wider network access follows the request/grant shape, and policy (SSRF/IP checks, redirect revalidation). UDP and `fetch` are not started.
+Implemented as loopback TCP on an `io` runtime; the reference is [net.md](../src/js/docs/net.md) and the natives are in [natives.md](../rust/crates/ext/io/docs/natives.md). Handles are class instances the guest cannot construct, and every socket belongs to the runtime it was created with. Open: whether wider network access follows the request/grant shape, and policy (SSRF/IP checks, redirect revalidation). UDP and `fetch` are not started.
 
 ### 4.4 `io`: async runtimes and timers
 
@@ -186,7 +186,7 @@ Implemented. References: [host.md](../src/js/docs/host.md) (ports, channels, sna
 - **`api.isolate`** starts a V8 isolate with its own heap, `Host` and I/O runtimes on another thread (`src/api/thread_isolate.zig`). `create({ init, args?, env?, data?, transfer?, snapshot? })` returns `{ id, terminate(), join() }`. The new isolate runs `main(api, data)` where `data` is the structured clone of what the creator passed; `args` and `env` are copied, and nothing is inherited. There is no implicit channel: talking to the creator means passing a port in `data`. It is a separate capability, not part of the basic api, and exists only where the embedder passes `Config.isolates` (platform, a thread-safe ArrayBuffer allocator, the engine snapshot, a `max` of isolates per host); otherwise it is `PermissionDenied`.
 - **Authority.** A created isolate is **not** narrowed by its creator: its init module decides what it does, within the embedder's ceiling (the same fs root, runtime limits and isolate limit). This differs from `graph`/`context`, whose children get nothing. Nothing is shared except what crosses a message: values are structured-clone only, `SharedArrayBuffer`s are shared by reference (so `Atomics` works across isolates), and `ArrayBuffer`s and ports move only when listed in a transfer list.
 - **Lifetime.** Destroying a host terminates and joins every isolate it created, so the V8 engine outlives them all. The ports an isolate was given are closed when its thread ends, however it ends (a crash, `terminate`, an init that never loaded), so a peer is never left waiting. `terminate` interrupts running JavaScript at once; a thread blocked in I/O notices within about 100 ms.
-- **`host.threading`.** `parallelism` (logical CPUs) and `Channel`: `new Channel({ mode })` makes two connected ports, `[port, remotePort]`, in the same two read modes as `api.net` handles: `'pull'` (`recv()`, `for await`) and `'event'` (`register('message', fn)`), converted with `toEvent()`/`toPull()`. A message is `{ identity, data, transfer }`; `identity` names the sending isolate. Natives and codec: `rust/crates/origine_api/src/channel.rs` and `message.rs` (V8 `ValueSerializer`; a port is a host object that moves between isolates, owned by whichever isolate holds it and closed with it).
+- **`host.threading`.** `parallelism` (logical CPUs) and `Channel`: `new Channel({ mode })` makes two connected ports, `[port, remotePort]`, in the same two read modes as `api.net` handles: `'pull'` (`recv()`, `for await`) and `'event'` (`register('message', fn)`), converted with `toEvent()`/`toPull()`. A message is `{ identity, data, transfer }`; `identity` names the sending isolate. Natives and codec: `rust/crates/ext/channel/src/lib.rs` and `message.rs` (V8 `ValueSerializer`; a port is a host object that moves between isolates, owned by whichever isolate holds it and closed with it).
 - **`host.Snapshot`.** `create({ init })` evaluates an init graph in a throwaway isolate on the calling thread and snapshots the heap; `fromRaw`, `fromOrigineDataBlob`, `blob()` and `origineDataBlob()` convert to and from the raw V8 blob and the cache's file format. `create({ snapshot })` starts an isolate whose graph is already evaluated; the snapshot is reference counted so the isolate keeps it alive. A snapshot file fits only the build, the init specifier and the source files it was made from.
 - **Concurrency of the init cache.** The cache writers (`cache_dir.writeAtomic`) write `<name>.<hash of pid, process nonce, writer isolate id, counter>.tmp` and rename it into place, so threads and processes can store the same entry at once and a reader sees a whole file or none; a test hammers one entry from four threads. Isolates do not write the cache themselves: only the process entry point does.
 - **V8 workers.** The platform's background threads (`Engine.Options.thread_pool_size`) are shared by all isolates; `ORIGINE_V8_WORKERS=n` sets them in the shell (default 1, 0 lets V8 choose from the CPU count).
@@ -295,7 +295,7 @@ export function makeNodeFs(fs, Dir) {
 |---|---|
 | `api` object, grants, lifecycle | `src/api/host.zig` (`Host`, `Config`), `src/api/{fs,env,graph,context}.zig`, guest shape in `src/js/glue/` |
 | Typed native bindings, errno cell | `src/api/binding.zig`, `call.zig`, `errno.zig`, `errno_codes.zig` |
-| Async runtimes, async fs, net, timers | Rust: `rust/crates/origine_api` (natives), `origine_api_fs` (grants), `origine_io` (futures, runtime); Zig: `src/io` (event loop) |
+| Async runtimes, async fs, net, timers | Rust: `rust/crates/ext/io` (natives), `origine_api_fs` (grants), `origine_io` (futures, runtime); Zig: `src/io` (event loop) |
 | Init snapshot and code caches | `src/api/{init_cache,init_loader}.zig`, `src/managed/{init_snapshot,snapshot}.zig` |
 | Child scopes and loaders | `src/api/scope.zig`, `src/api/js_loader.zig`, `src/managed/{scope,runtime,module_map}.zig` |
 | Handles and brands | `v8.Private` receiver checks (`src/tests/managed/capabilities.zig`); net classes are instances with private-field ids |

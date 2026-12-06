@@ -46,7 +46,7 @@ comptime {
     _ = @import("../ext/index.zig");
 }
 
-// Rust natives (rust/crates/origine_api), linked from liborigine_native. CONTRACT (docs/contracts.md,
+// Rust natives (rust/crates/ext), linked from liborigine_native. CONTRACT (docs/contracts.md,
 // surfaces B and C): the C ABI is rust/crates/origine_ext/include/origine_api.h; api_abi.zig holds
 // the Zig declarations, checked against it by `just check-contracts`. The semantics are in
 // docs/async-host-contract.md.
@@ -392,7 +392,7 @@ pub const Host = struct {
     /// Installs one namespace of the Rust registry whose requirements the configuration meets.
     /// Borrows state/native in the entered realm; callbacks retain state until host teardown.
     /// Nothing about the natives is written on the Zig side: names, callbacks and side effects all
-    /// come from the `#[native(...)]` attributes in rust/crates/origine_api.
+    /// come from the `#[native(...)]` attributes in rust/crates/ext/io.
     fn installRustNatives(self: *Host, env: binding.Env, native: v8.Object, state: *ScopeState, wanted: []const u8) !void {
         _ = self;
         var namespace_object: ?v8.Object = null;

@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-origine_api.workspace = true
+origine_ext_io.workspace = true
 origine_ext.workspace = true
 origine_ext_runtime.workspace = true
 origine_api_core.workspace = true
@@ -19,7 +19,7 @@ v8 = { path = "../../../../lib/v8_zig/rusty_v8", features = ["inspector"] }
 
 [features]
 # DoT and DoH need the TLS natives; the h2 transport needs both.
-tls = ["dep:origine_tls", "dep:origine_ext_tls", "origine_api/tls"]
+tls = ["dep:origine_tls", "dep:origine_ext_tls", "origine_ext_io/tls"]
 http = ["dep:origine_h2"]
 
 [lints]

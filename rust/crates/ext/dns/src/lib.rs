@@ -23,14 +23,14 @@ use origine_io::Loop;
 use origine_io::rt::Handle;
 use origine_transport::Transport;
 
-use origine_api::io::Io;
+use origine_ext_io::io::Io;
 use origine_ext_runtime as runtime;
 use origine_ext::native::ScopeKey;
 use origine_ext_runtime::Op;
-use origine_api::net::{SEND_FLAGS, Socket, new_datagram, new_stream, sockaddr_bytes};
-use origine_api::sockstream::SocketTransport;
+use origine_ext_io::net::{SEND_FLAGS, Socket, new_datagram, new_stream, sockaddr_bytes};
+use origine_ext_io::sockstream::SocketTransport;
 use origine_ext::{HostState, class, native};
-use origine_api::io::IoHost as _;
+use origine_ext_io::io::IoHost as _;
 use origine_ext_runtime::RuntimeHost as _;
 
 /// Largest datagram answer read (EDNS is not used, so servers cut at 512 and set TC; this leaves room).

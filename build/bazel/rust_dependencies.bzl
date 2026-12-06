@@ -8,7 +8,7 @@ _DEPS = {
     },
     "aws-lc-sys": {},
     "origine_alloc": {},
-    "origine_api": {},
+    "origine_ext_io": {},
     "origine_api_core": {},
     "origine_api_fs": {},
     "origine_api_macros": {
@@ -112,9 +112,7 @@ _FEATURES = {
         "prebuilt-nasm"
     ],
     "origine_alloc": [],
-    "origine_api": [
-        "dns",
-        "http",
+    "origine_ext_io": [
         "tls"
     ],
     "origine_api_core": [],

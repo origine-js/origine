@@ -3,7 +3,7 @@
  * docs/async-host-contract.md.
  *
  * CONTRACT (docs/contracts.md, surfaces B and C): this header is the source of truth.
- *   - Rust: rust/crates/origine_api/src/abi_gen.rs is generated from it (`just gen-contracts`) and
+ *   - Rust: rust/crates/origine_ext/src/abi_gen.rs is generated from it (`just gen-contracts`) and
  *     lib.rs / registry.rs use its structs and must define its functions with these exact
  *     signatures (compile-time checked).
  *   - Zig: src/api/api_abi.zig declares the same structs and prototypes; `just check-contracts`

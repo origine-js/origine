@@ -1,4 +1,4 @@
-//! The V8-free decisions behind pinned guest buffers (`origine_api::pinned`): may a guest
+//! The V8-free decisions behind pinned guest buffers (`origine_ext_io::pinned`): may a guest
 //! `ArrayBuffer` be taken over (detached and used in place) or must it be copied, is a captured
 //! window inside its store, and how large may a host-allocated read be. Pure functions, so they
 //! are unit tested here (and under Miri) without V8.

@@ -29,7 +29,7 @@ A stream's `pulling(options)` / `evented(options)` take `{ queued: { limit } }` 
 
 `stream.toEvented()` / `stream.toPulling()` move the connection into a **new** object of the other shape and **consume the old one**. The new object has its own `queued` and `direct` over the same connection (what is queued stays queued). A transfer fails rather than losing data: `toEvented()` throws `WouldBlock` while a read is pending; `toPulling()` throws `Unsupported` once a `data` handler started the flow (the runtime already read ahead into the events).
 
-Every object is an instance of a class defined in Rust (`rust/crates/origine_api/src/{stream,udp}.rs`), owned by the garbage collector: `new` throws a `TypeError`, a member called on another object is a `TypeError`, the classes are frozen, and no id reaches the program. `close()` frees the descriptor at once; the object stays allocated until it is collected and answers `BadHandle` (`closed === true`). Collecting an object nothing uses closes its descriptor.
+Every object is an instance of a class defined in Rust (`rust/crates/ext/io/src/{stream,udp}.rs`), owned by the garbage collector: `new` throws a `TypeError`, a member called on another object is a `TypeError`, the classes are frozen, and no id reaches the program. `close()` frees the descriptor at once; the object stays allocated until it is collected and answers `BadHandle` (`closed === true`). Collecting an object nothing uses closes its descriptor.
 
 | | |
 |---|---|
@@ -116,4 +116,4 @@ Registrations never keep the program alive on their own, so a program that regis
 - Closing a stream shuts it down, so a pending `read` resolves with an empty array. Closing a `PullTcpListener` rejects a pending `accept` with `Canceled`, and its promise resolves once the port is free.
 - `read` allocates its result (zero-initialised `length` bytes, compacted to the bytes read when that is at most half of a 4 KiB+ buffer).
 - Backends: sockets work on `uring`, `kqueue` and `threaded` (the threaded backend waits for readiness on its workers).
-- The Rust side: [natives.md](../../../rust/crates/origine_api/docs/natives.md#the-network-classes-needs--runtime).
+- The Rust side: [natives.md](../../../rust/crates/ext/io/docs/natives.md#the-network-classes-needs--runtime).

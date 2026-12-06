@@ -1,7 +1,7 @@
 // `api.io`: the async runtime capability factory. An ES module factory used by index.js: its default export takes the
 // per-realm native and returns the builder of the frozen `{ create }`.
 // A runtime is created by the Rust native `native.io.create` (the ceiling is the embedder's `Config.runtime`; there
-// is no narrowing below it). The result is an `Io`, a class defined in Rust (rust/crates/origine_api/src/io.rs) with
+// is no narrowing below it). The result is an `Io`, a class defined in Rust (rust/crates/ext/io/src/io.rs) with
 // its tables `io.timer`, `io.tcp` and `io.udp`; no runtime id reaches the guest. `api.fs.requestAsync` takes it as
 // `io`.
 import { freeze, own, shared, hostError } from './util.js';

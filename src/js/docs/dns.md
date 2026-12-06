@@ -1,6 +1,6 @@
 # `api.dns`: address lookups
 
-`api.dns` exists wherever `api.net` does and is built with `-Ddns` (on by default; without it the getter throws `PermissionDenied`). It resolves a name to addresses (A and AAAA) through servers you name, over UDP, TCP, TLS (DoT) or HTTPS (DoH). The wire codec is hickory-proto; the resolver logic is ours ([`origine_dns`](../../../rust/crates/origine_dns/docs/README.md)); natives in [natives.md](../../../rust/crates/origine_api/docs/natives.md#dns-needs--runtime). Design: [docs/http-design.md](../../../docs/http-design.md).
+`api.dns` exists wherever `api.net` does and is built with `-Ddns` (on by default; without it the getter throws `PermissionDenied`). It resolves a name to addresses (A and AAAA) through servers you name, over UDP, TCP, TLS (DoT) or HTTPS (DoH). The wire codec is hickory-proto; the resolver logic is ours ([`origine_dns`](../../../rust/crates/origine_dns/docs/README.md)); natives in [natives.md](../../../rust/crates/ext/io/docs/natives.md#dns-needs--runtime). Design: [docs/http-design.md](../../../docs/http-design.md).
 
 ```js
 import { SocketAddr } from 'origine:@std/net';

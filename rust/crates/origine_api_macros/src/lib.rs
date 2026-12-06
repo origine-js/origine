@@ -18,7 +18,7 @@
 
 //!
 //! `#[class(path = "namespace.ClassName", side_effect = "..")]` on an inherent impl block makes the
-//! type a JS class (`origine_api::class`): `#[static_method]` fns go on the constructor, `&self` fns on the
+//! type a JS class (`origine_ext_io::class`): `#[static_method]` fns go on the constructor, `&self` fns on the
 //! prototype (`#[method(..)]` for options), `#[getter]` fns are read-only accessors.
 //!
 //! ```ignore

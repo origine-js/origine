@@ -1,4 +1,4 @@
-// `api.net`: the classes of the network objects, all defined in Rust (rust/crates/origine_api/src/{stream,udp}.rs)
+// `api.net`: the classes of the network objects, all defined in Rust (rust/crates/ext/io/src/{stream,udp}.rs)
 // and made by an `Io`'s tables: `io.tcp.listen(addr)`, `io.tcp.connect(addr)`, `io.udp.bind(addr)` (`addr` a
 // `SocketAddr` of `origine:@std/net`). A factory returns an unshaped object; `.pulling()` or `.evented()` consumes it
 // and returns the shaped class. The state of every socket (its descriptor, send queue, event handlers) is native:

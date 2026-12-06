@@ -1,7 +1,7 @@
 // `api.http`: HTTP/2 (docs/http-design.md). An ES module factory used by index.js, like net.js and tls.js.
-// `api.http.fields` is `HeaderList`, a class defined in Rust (rust/crates/origine_api/src/fields.rs): an ordered
+// `api.http.fields` is `HeaderList`, a class defined in Rust (rust/crates/ext/http/src/fields.rs): an ordered
 // sequence of fields (not a map), validated natively. `api.http.protocols.h2` is the frame-level HTTP/2 table
-// (rust/crates/origine_api/src/h2.rs): `client` / `server` make an `H2SessionUnshaped` over a stream; `h3` has the
+// (rust/crates/ext/http/src/h2.rs): `client` / `server` make an `H2SessionUnshaped` over a stream; `h3` has the
 // same shape and throws `Unsupported` until QUIC exists. The message-level API below (`session`, `connect`, `serve`,
 // `pool`, `fetch`) is the previous one, kept until native fetch replaces it: a session is made from a socket, which
 // it consumes; streams are `ClientExchange` / `ServerExchange` objects over the session's table.

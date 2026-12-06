@@ -26,14 +26,14 @@ rust_static_library(
     crate_root = "src/lib.rs",
     lint_config = ":lints",
     rustc_flags = rust_opt("origine_native"),
-    # Cargo features from //build/bazel/settings (tls/http/dns also forward to origine_api).
+    # Cargo features from //build/bazel/settings (tls/http/dns also forward to origine_ext_io and the extension crates).
     crate_features = cargo_features(),
     deps = [
         "//rust/crates/origine_alloc",
         "//rust/crates/ext/channel",
         "//rust/crates/ext/fs",
         "//rust/crates/ext/runtime",
-        "//rust/crates/origine_api",
+        "//rust/crates/ext/io",
         "//rust/crates/origine_api_core",
         "//rust/crates/origine_ext",
         "//rust/crates/origine_repl",

@@ -117,7 +117,7 @@ RUST_CRITICAL = [
     "origine_io", "origine_alloc", "origine_oxc", "origine_tls", "origine_h2", "origine_dns",
     "origine_transport", "rusty_v8",
 ]
-RUST_HOST = ["origine_api", "origine_api_core", "origine_api_fs", "origine_repl", "origine_native"]
+RUST_HOST = ["origine_ext", "origine_ext_runtime", "origine_ext_channel", "origine_ext_dns", "origine_ext_fs", "origine_ext_http", "origine_ext_io", "origine_ext_tls", "origine_api_core", "origine_api_fs", "origine_repl", "origine_native"]
 
 OPT_ZIG = load_literal(ROOT / "build/bazel/opt.bzl", "ZIG_MODULES")
 OPT_RUST = load_literal(ROOT / "build/bazel/opt.bzl", "RUST_CRATES")

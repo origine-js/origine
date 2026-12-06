@@ -1,6 +1,6 @@
 # `api.http`: HTTP/2
 
-`api.http` exists wherever `api.net` does and is built with `-Dhttp` (on by default; without it the getter throws `PermissionDenied`). HTTP/2 only (nghttp2), over a pull-mode [`api.net`](net.md) socket (cleartext h2c, for loopback) or a [`api.tls`](tls.md) socket negotiated with ALPN `h2`. Design and decisions: [docs/http-design.md](../../../docs/http-design.md). The Rust side: [`origine_h2`](../../../rust/crates/origine_h2/docs/README.md), natives in [natives.md](../../../rust/crates/origine_api/docs/natives.md#http-http2-needs--runtime).
+`api.http` exists wherever `api.net` does and is built with `-Dhttp` (on by default; without it the getter throws `PermissionDenied`). HTTP/2 only (nghttp2), over a pull-mode [`api.net`](net.md) socket (cleartext h2c, for loopback) or a [`api.tls`](tls.md) socket negotiated with ALPN `h2`. Design and decisions: [docs/http-design.md](../../../docs/http-design.md). The Rust side: [`origine_h2`](../../../rust/crates/origine_h2/docs/README.md), natives in [natives.md](../../../rust/crates/ext/io/docs/natives.md#http-http2-needs--runtime).
 
 ```js
 const { http } = api;

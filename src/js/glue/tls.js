@@ -1,5 +1,5 @@
 // `api.tls`: TLS 1.2/1.3 over streams (docs/http-design.md). An ES module factory used by index.js. Every class is
-// defined in Rust (rust/crates/origine_api/src/tls.rs, `#[class]`): the values parsed once and reused (`RootPki`,
+// defined in Rust (rust/crates/ext/tls/src/lib.rs, `#[class]`): the values parsed once and reused (`RootPki`,
 // `Identity`, `ClientAuth`, `TlsSessions`, `TlsClient`, `TlsServer`) parse and validate in their named constructors,
 // so a bad certificate fails with its own error. `TlsClient.connect(stream, { servername, io? })` and
 // `TlsServer.accept(stream, { io? })` take a native stream (TCP or TLS, unshaped or idle shaped), which they consume

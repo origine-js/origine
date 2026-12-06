@@ -28,7 +28,7 @@ use crate::fields::HeaderList;
 use origine_ext::native;
 use origine_ext::native::ScopeKey;
 use origine_ext_runtime::{Guest, Op, RuntimeGuest};
-use origine_api::sockstream::{StreamArg, Under};
+use origine_ext_io::sockstream::{StreamArg, Under};
 use origine_ext_runtime::RuntimeHost as _;
 
 struct Conn {

@@ -1,6 +1,6 @@
 # `api.tls`: TLS over streams
 
-`api.tls` exists wherever `api.net` does and is built with `-Dtls` (on by default; without it the getter throws `PermissionDenied`). It runs TLS 1.2/1.3 (rustls on aws-lc) over a stream: a native [`api.net`](net.md) stream (or a TLS stream, for TLS over TLS), or any object with the stream methods. Design and decisions: [docs/http-design.md](../../../docs/http-design.md). The Rust side: [`origine_tls`](../../../rust/crates/origine_tls/docs/README.md), natives in [natives.md](../../../rust/crates/origine_api/docs/natives.md#tls-needs--runtime).
+`api.tls` exists wherever `api.net` does and is built with `-Dtls` (on by default; without it the getter throws `PermissionDenied`). It runs TLS 1.2/1.3 (rustls on aws-lc) over a stream: a native [`api.net`](net.md) stream (or a TLS stream, for TLS over TLS), or any object with the stream methods. Design and decisions: [docs/http-design.md](../../../docs/http-design.md). The Rust side: [`origine_tls`](../../../rust/crates/origine_tls/docs/README.md), natives in [natives.md](../../../rust/crates/ext/io/docs/natives.md#tls-needs--runtime).
 
 ```js
 const { tls } = api;

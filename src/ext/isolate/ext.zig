@@ -9,7 +9,7 @@ const func = binding.func;
 const host_api = @import("../../api/host.zig");
 const ScopeState = host_api.ScopeState;
 const Host = host_api.Host;
-const isolate_api = @import("../../api/isolate.zig");
+const isolate_api = @import("isolate.zig");
 
 pub const extension: ext.Extension = .{
     .name = "isolate",

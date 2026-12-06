@@ -2,13 +2,13 @@
 //! The channel ends that connect parent and child, and the child's `data`, are made by the glue
 //! (`native.channel.*`); these natives only receive their handles.
 const std = @import("std");
-const errno = @import("errno.zig");
-const env_api = @import("../ext/host/env.zig");
-const host_api = @import("host.zig");
+const errno = @import("../../api/errno.zig");
+const env_api = @import("../host/env.zig");
+const host_api = @import("../../api/host.zig");
 const ScopeState = host_api.ScopeState;
 const ThreadIsolate = @import("thread_isolate.zig").ThreadIsolate;
-const Call = @import("binding.zig").Call;
-const snapshot_api = @import("snapshot.zig");
+const Call = @import("../../api/binding.zig").Call;
+const snapshot_api = @import("../../api/snapshot.zig");
 
 comptime {
     errno.requireBinding(spawn);

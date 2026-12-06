@@ -10,14 +10,14 @@
 //!   turn of its settle loop (at most `platform_poll_ns` later when it is blocked on I/O).
 const std = @import("std");
 const v8 = @import("@v8");
-const host_api = @import("host.zig");
-const env_api = @import("../ext/host/env.zig");
+const host_api = @import("../../api/host.zig");
+const env_api = @import("../host/env.zig");
 const Host = host_api.Host;
-const Runtime = @import("../managed/runtime.zig").Runtime;
-const init_snapshot = @import("../managed/init_snapshot.zig");
-const ErrorInfo = @import("../managed/errors.zig").ErrorInfo;
-const abi = @import("api_abi.zig");
-const snapshot_api = @import("snapshot.zig");
+const Runtime = @import("../../managed/runtime.zig").Runtime;
+const init_snapshot = @import("../../managed/init_snapshot.zig");
+const ErrorInfo = @import("../../managed/errors.zig").ErrorInfo;
+const abi = @import("../../api/api_abi.zig");
+const snapshot_api = @import("../../api/snapshot.zig");
 
 pub const Options = struct {
     /// Module specifier of the child's init module (its exported `main(api)` runs). Copied.

@@ -1,0 +1,16 @@
+//! `api.tls`.
+const ext = @import("../ext.zig");
+const host_api = @import("../../api/host.zig");
+const Host = host_api.Host;
+
+fn hasRuntime(host: *const Host) bool {
+    return host.runtime != null;
+}
+
+pub const extension: ext.Extension = .{
+    .name = "tls",
+    .rust = true,
+    .requires = &.{"io"},
+    .available = hasRuntime,
+    .namespaces = &.{.{ .name = "tls", .rust = "tls" }},
+};

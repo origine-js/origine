@@ -125,7 +125,7 @@ zig_library(
 zig_library(
     name = "managed",
     main = "managed.zig",
-    srcs = glob(["managed/**/*.zig", "api/**/*.zig", "repl/**/*.zig", "fs_light/**/*.zig", "api.zig", "repl.zig"]),
+    srcs = glob(["managed/**/*.zig", "api/**/*.zig", "repl/**/*.zig", "fs_light/**/*.zig", "ext/**/*.zig", "api.zig", "repl.zig"]),
     extra_srcs = glob(["js/**/*.js", "repl/**/*.js"]),
     import_name = "@managed",
     zigopts = zig_opt("managed"),
@@ -241,7 +241,7 @@ cc_binary(
 zig_binary(
     name = "gen_contracts",
     main = "gen_contracts.zig",
-    srcs = glob(["api/**/*.zig"]) + glob(["repl/**/*.zig"]),
+    srcs = glob(["api/**/*.zig"]) + glob(["repl/**/*.zig"]) + glob(["ext/**/*.zig"]),
     visibility = ["//visibility:public"],
 )
 

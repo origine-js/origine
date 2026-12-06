@@ -41,6 +41,10 @@ const io_lib = @import("@io");
 const sys = @import("../managed/sys.zig");
 const startup_trace = @import("@diagnostics").scope;
 
+comptime {
+    _ = @import("../ext/index.zig");
+}
+
 // Rust natives (rust/crates/origine_api), linked from liborigine_native. CONTRACT (docs/contracts.md,
 // surfaces B and C): the C ABI is rust/crates/origine_api/include/origine_api.h; api_abi.zig holds
 // the Zig declarations, checked against it by `just check-contracts`. The semantics are in
@@ -445,7 +449,7 @@ pub const Host = struct {
 
     /// `native.threading.attach(native)`: installs `native.channel` into the glue's native table. Done
     /// on the first use of a channel so that `api.host` alone never attaches the Rust API.
-    fn attachChannels(state: *ScopeState, call: *binding.Call, native: v8.Object) errno.Error!void {
+    pub fn attachChannels(state: *ScopeState, call: *binding.Call, native: v8.Object) errno.Error!void {
         const env = call.env();
         state.host.ensureRust(env) catch |err| return errno.narrow(err);
         state.host.installRustNatives(env, native, state, "channel") catch |err| return errno.narrow(err);

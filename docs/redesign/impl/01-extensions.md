@@ -1,71 +1,103 @@
 # Stage 0: the extension system
 
-Design: [../extensions.md](../extensions.md). Evidence for every statement about the current code, with file
-and line: [../research/extension-system.md](../research/extension-system.md) (cited below as R, e.g. R G1).
+Design: [../extensions.md](../extensions.md). Research and decisions: [../research/extension-system.md](../research/extension-system.md)
+(cited as R; its section 4 holds the decisions, which this file does not reopen).
 
-This stage changes **no public behaviour**: today's surface is moved into extensions, so every later stage lands
+This stage changes **no public behaviour**: today's surface is moved into extensions so every later stage lands
 inside one. It keeps the JS glue, the errno errors, `PermissionDenied` for a feature that is compiled out, and
-the lazy attach of the Rust side. Line numbers are of commit `c2961cc`; re-check them before editing.
+the lazy attach of the Rust side.
 
-Rules for whoever implements this:
+Line numbers were re-read at commit `f717885` (branch `docs/api-redesign`). Re-check a line before editing it;
+if the code there is not what the row says, stop and report.
 
-- Do the steps in order. Each step is one commit that builds and passes `bazel test //:tests` and
-  `just check-contracts`; steps that touch Rust also pass `just check-rust`.
-- A step moves or reshapes code. It does not change what a native does, a JS-visible name, or an error.
+## 0. How to use this file
+
+- Do the steps of section 10 in order, one commit each, unless section 11 lets two run at the same time.
+- Every step ends with the **gate**: `bazel build //src:origine`, `just test` (`bazel test //:tests`), and for
+  steps that touch Rust `just check-rust`; for steps that touch an ABI, header or contract `just check-contracts`.
+  Each step also names a narrower check: run it first, the gate once at the end of the step.
+- A step moves or reshapes code. It never changes what a native does, a JS-visible name, or an error.
 - [AGENTS.md](../../../AGENTS.md) applies: no `std.Io` in shipped Zig, Rust errors are enums.
-- Not decided here = ask. Do not invent a field, a hook or a crate.
+- Something this file does not decide is a question for the owner (section 13), not a choice for the implementer.
 
-## 1. What stage 0 produces
+## 1. Corrections to the research (read first)
+
+Reading the code at `f717885` changed four things in R's plan. They are corrections of fact, not new decisions.
+
+| # | R said | The code says | So this file does |
+| --- | --- | --- | --- |
+| K1 | The runtime table (`RuntimeEntry`, `create_runtime`, `start`, timers, `tick_all`, `wait`, `step_draining`) moves into `origine_ext_io`, with `tick` / `wait` hooks | Every async native spawns through it: `native::promise` calls `host.start(pending, …)` (`native.rs:304`), so fs, dns, channel and http need it as much as io does | The runtime table, timers, `Pending`, completions and the async natives' attribute `#[runtime::promise]` form their own extension, **`runtime`** (crate `origine_ext_runtime`, section 5), which every async extension requires. Core knows nothing of async. `runtime` implements the `tick` / `wait` hooks (owner decision, 2026-12-06). |
+| K2 | `fs` depends on `io` and registers its grants through a `RuntimeGuest` trait in `io` (E2) | Grants only need a runtime id and its loop (`host.rs:444-490`), which belong to `runtime` after K1 | `origine_ext_fs` depends on `runtime`, not `io`. `RuntimeGuest` exists, owned by `runtime`: io, fs and http implement it to close what they made on a runtime (section 6). |
+| K3 | Canonical order `io, fs, tls, http, dns, channel` | `turn()` runs `channel::service` **before** the io deliveries (`host.rs:589-591`) | `channel` comes before `io` in the canonical order, so `deliver` hooks in registry order keep today's sequence (owner: yes, 2026-12-06). |
+| K4 | `fs` is available when `Config.fs != null` | `bindCapability` never refuses `fs` (`host.zig:765-769`): the natives fail inside when no root is granted. Only the Rust half `fsAsync` is conditional (`host.zig:844`) | The `fs` namespace is always available; its Rust half has its own condition (`Namespace.rust_available`). |
+
+Two R items marked "unverified" (R 4.1) are settled by reading, see section 12.
+
+## 2. What stage 0 produces
 
 | Thing | Where |
 | --- | --- |
-| Zig descriptor type and the index of extensions | `src/ext/ext.zig`, `src/ext/index.zig` |
+| Zig descriptor type, index of extensions | `src/ext/ext.zig`, `src/ext/index.zig` |
 | One Zig descriptor per extension | `src/ext/<name>/ext.zig` |
-| Support crate | `rust/crates/origine_ext/` |
+| Support crate | `rust/crates/origine_ext/` (package `origine_ext`) |
 | One crate per Rust-backed extension | `rust/crates/ext/<name>/` (package `origine_ext_<name>`) |
-| Rust registry and the C entry points | `rust/src/extensions.rs`, `rust/src/api.rs` (root crate `origine_native`) |
+| Rust registry and the host C entry points | `rust/src/extensions.rs`, `rust/src/api.rs` (root crate `origine_native`) |
 | The manifest | `build/extensions.bzl` |
 
-## 2. The extensions of stage 0
+## 3. The extensions of stage 0
 
-Canonical order, which is also the init order. It is written in `src/ext/index.zig` and (Rust-backed ones only)
-in `rust/src/extensions.rs`.
+Canonical order = init order. Written in `src/ext/index.zig` and, for the Rust-backed ones, in
+`rust/src/extensions.rs`.
 
-| # | Extension | Zig dir | Crate | Namespaces in the glue's `native` object | Std modules | Requires | Always present |
+| # | Extension | Zig dir | Crate | Glue keys it serves (`native.bind(name)`) | Std modules | Requires | Mandatory |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| | core (not an extension) | `src/api/` | | `bind`, `addr`, `errno`, `detail` | `errors`, `errno`, `text`, `data`, `quansync`, `debug` | | |
-| 1 | `host` | `src/ext/host/` | | `env`, `threading`, `snapshot` | | | yes |
-| 2 | `graph` | `src/ext/graph/` | | `graph`, `context` | `graph` | | yes |
-| 3 | `typescript` | `src/ext/typescript/` | (uses `origine_oxc`; no extension crate) | | `transformer/oxc` | `graph` | |
-| 4 | `io` | `src/ext/io/` | `origine_ext_io` | `io`, `net` | `net` | | yes |
-| 5 | `fs` | `src/ext/fs/` | `origine_ext_fs` | `fsRequest`, `fsRequestAsync`, `fsAsyncClosed` (Zig); `fsAsync` (Rust) | `fs`, `io` | `io` (Rust half) | yes |
-| 6 | `tls` | `src/ext/tls/` | `origine_ext_tls` | `tls` | | `io` | |
-| 7 | `http` | `src/ext/http/` | `origine_ext_http` | `http` | | `io` | |
-| 8 | `dns` | `src/ext/dns/` | `origine_ext_dns` | `dns` | `dns/presets` | `io` | |
-| 9 | `channel` | `src/ext/channel/` | `origine_ext_channel` | `channel` | | | yes |
-| 10 | `isolate` | `src/ext/isolate/` | | `isolate` | | `channel`, `host` | yes |
+| | core | `src/api/` | `origine_ext` | `bind`, `addr`, `errno`, `detail` (set in `Host.install`, not bindable) | `errors`, `errno`, `text`, `data`, `quansync`, `debug` | | |
+| 1 | `host` | `src/ext/host/` | | `host` (keys `env`, `threading`, `snapshot`) | | | yes |
+| 2 | `graph` | `src/ext/graph/` | | `graph`, `context` (one object, keys `graph`, `context`) | `graph/*` (6 modules) | | yes |
+| 3 | `typescript` | `src/ext/typescript/` | none (`origine_oxc` behind the root feature) | | `transformer/oxc` | `graph` | no |
+| 4 | `runtime` | `src/ext/runtime/` | `origine_ext_runtime` | none: no namespace of its own (the loops are created through `io.create`) | | | yes |
+| 5 | `channel` | `src/ext/channel/` | `origine_ext_channel` | none: installed by `native.threading.attach` | | `runtime` | yes |
+| 6 | `io` | `src/ext/io/` | `origine_ext_io` | `io`, `net` | `net` | `runtime` | yes |
+| 7 | `fs` | `src/ext/fs/` | `origine_ext_fs` | `fs` (keys `fsRequest`, `fsRequestAsync`, `fsAsyncClosed`; Rust `fsAsync`) | `fs`, `io` | `runtime` | yes |
+| 8 | `tls` | `src/ext/tls/` | `origine_ext_tls` | `tls` | | `io` | no |
+| 9 | `http` | `src/ext/http/` | `origine_ext_http` | `http` | | `io` | no |
+| 10 | `dns` | `src/ext/dns/` | `origine_ext_dns` | `dns` | `dns/presets` | `io` | no |
+| 11 | `isolate` | `src/ext/isolate/` | | `isolate` | | `channel`, `host` | yes |
 
-- Rust-backed extensions (4 to 9) are contiguous. `ext.checkOrder` asserts it.
-- `io` is one extension with two namespaces: `io.rs`, `conn.rs`, `sub.rs`, `net.rs`, `stream.rs`, `udp.rs` and
-  `sockstream.rs` use each other (R G1). `http` holds `http.rs`, `h2.rs`, `fields.rs` for the same reason.
-  Stages 2 to 5 split them.
-- Host-time availability (today's `needs`, R G2): `io`, `tls`, `http`, `dns` need `Config.runtime != null`;
-  `fsAsync` needs `Config.runtime != null` and `Config.fs.?.async`; `fs` needs `Config.fs != null`;
-  `isolate` needs `Config.isolates != null`; `channel` and `host` always.
-- `quic`, `h3`, `http1`, `stdio`, `time`, `random`, `loop`, `stream` do not exist yet and are not created here.
+Availability, read from `bindCapability` (`host.zig:734-856`):
 
-## 3. The Zig descriptor
+| Extension / namespace | `available` | Refusal |
+| --- | --- | --- |
+| `io`, `net`, `tls`, `http`, `dns` | `host.runtime != null` | `error.PermissionDenied` (`host.zig:845-848`) |
+| `fs` (Zig keys) | always | none |
+| `fs` Rust half `fsAsync` | `host.runtime != null and host.fs != null and host.fs.?.async` | skipped silently (`host.zig:844`) |
+| `isolate` | `host.isolates != null` | `error.PermissionDenied` (`host.zig:820`) |
+| `host`, `graph`, `channel`, `typescript` | always | |
+| a name in `known` whose extension is not compiled | | `error.PermissionDenied` (today's `tls_enabled` / `http_enabled` / `dns_enabled` branches) |
+| a name not in `known` (the glue's private modules `common`, `util`, …) | | `error.InvalidInput` (`host.zig:735,739`) |
 
-`src/ext/ext.zig`. Exactly these fields in stage 0.
+`quic`, `h3`, `http1`, `stdio`, `time`, `random`, `loop`, `stream`, `net` (as a crate) do not exist yet.
+
+## 4. The Zig descriptor
+
+### `src/ext/ext.zig`
 
 ```zig
+const std = @import("std");
+const v8 = @import("@v8");
+const binding = @import("../api/binding.zig");
+const module_api = @import("../api/module.zig");
+const host_api = @import("../api/host.zig");
+const Host = host_api.Host;
+const ScopeState = host_api.ScopeState;
+
 pub const Extension = struct {
     name: []const u8,
     requires: []const []const u8 = &.{},
     optional: []const []const u8 = &.{},
     namespaces: []const Namespace = &.{},
-    std: []const module_api.Module = &.{},      // src/api/module.zig `Module`, unchanged
-    /// Null: every host has it. Else whether this host has it.
+    std: []const module_api.Module = &.{},
+    /// Null: every host has it. Else whether this host has it (refused with `PermissionDenied`).
     available: ?*const fn (*const Host) bool = null,
     hooks: Hooks = .{},
     flags: []const Flag = &.{},
@@ -74,112 +106,236 @@ pub const Extension = struct {
 };
 
 pub const Namespace = struct {
-    /// The key in the glue's `native` object. From stage 1 this field is `path` (see "Paths and groups"): `"net.quic"`.
+    /// The key the glue asks for (`native.bind(name)`); from stage 1 this is `path` (section 4, "Paths").
     name: []const u8,
-    /// Zig natives: the object for one realm, a `binding.object` table over `*ScopeState`. Null: Rust only.
-    build: ?*const fn (binding.Env, *ScopeState) anyerror!v8.Object = null,
-    /// Rust natives whose `path` is `<rust>.<fn>` are installed into the same object. Null: Zig only.
+    /// False: never served by `native.bind` (`channel`, installed by `native.threading.attach`).
+    bindable: bool = true,
+    /// Zig natives for one realm: an object whose own keys are set on the glue's `native` object.
+    build: ?*const fn (env: binding.Env, call: *binding.Call, state: *ScopeState) anyerror!v8.Object = null,
+    /// The namespace of the Rust natives installed with it (the first segment of their `path`). Null: none.
     rust: ?[]const u8 = null,
-    /// Null: whenever the extension is available. Else an extra condition for this namespace.
-    available: ?*const fn (*const Host) bool = null,
+    /// Null: whenever the namespace is served. Else a condition for the Rust half only; false skips it silently.
+    rust_available: ?*const fn (*const Host) bool = null,
 };
 
 pub const Hooks = struct {
-    host_init: ?*const fn (*Host) anyerror!void = null,
-    realm_release: ?*const fn (*Host, *ScopeState) void = null,
+    /// Zig-side teardown, run by `Host.destroy` in the order of section 8.
     host_deinit: ?*const fn (*Host) void = null,
 };
 
 pub const Flag = struct {
-    /// With its `=`, e.g. "--net-connect=".
+    /// With its `=`: "--net-connect=".
     prefix: []const u8,
-    /// Appends what the flag means to the extension's ceiling text (today: a net rule, main.zig `netFlag`).
-    apply: *const fn (alloc: std.mem.Allocator, out: *std.ArrayList(u8), value: []const u8) anyerror!void,
+    /// Appends what the flag means to the rule text; the body of today's `netFlag` (`main.zig:86-107`).
+    apply: *const fn (alloc: std.mem.Allocator, rules: *std.ArrayList(u8), value: []const u8) anyerror!void,
 };
+
+pub const Known = struct { name: []const u8, extension: []const u8 };
+
+/// Compile error unless: names unique; every `requires` name is in `all` and earlier; the entries with
+/// `rust = true` are contiguous; namespace names unique across `all`; every module with `bindings != null`
+/// sits below index `binding.max_rebind` (32) in `stdModules(all)` (a module above it silently loses its
+/// natives in a snapshot, `init_loader.zig:101`).
+pub fn checkOrder(comptime all: []const Extension) void { ... }
+
+/// Core's std modules, then each extension's `std`, in order: one array.
+pub fn stdModules(comptime all: []const Extension) [count(all)]module_api.Module { ... }
+
+/// The extension that serves glue key `name`, or null when no compiled one does.
+pub fn find(extensions: []const Extension, name: []const u8) ?struct { extension: *const Extension, namespace: *const Namespace } { ... }
 ```
 
-Functions of `ext.zig`:
+`hooks` has only `host_deinit` in stage 0. `host_init` and `realm_release` on the Zig side are **not** added:
+no Zig extension needs them yet (R listed them; nothing would call them).
 
-| Function | Does |
-| --- | --- |
-| `checkOrder(comptime all)` | compile error unless: names unique; every `requires` name is in `all` and earlier; entries with `rust = true` are contiguous |
-| `stdModules(comptime all)` | core's std modules, then each extension's `std` in order, as one comptime array. Compile error if a module with `bindings != null` has index `>= binding.max_rebind` (32): such a module silently loses its natives in a snapshot (`init_loader.zig:94-101`) |
-| `find(name)` | the extension that has a namespace `name`, and whether it is compiled |
-
-`src/ext/index.zig`:
+### `src/ext/index.zig`
 
 ```zig
 const on = @import("origine_config");
 const ext = @import("ext.zig");
-pub const all = .{ @import("host/ext.zig").extension, @import("graph/ext.zig").extension } ++
-    (if (on.typescript) .{@import("typescript/ext.zig").extension} else .{}) ++
-    .{ @import("io/ext.zig").extension, @import("fs/ext.zig").extension } ++
-    (if (on.tls) .{@import("tls/ext.zig").extension} else .{}) ++
-    (if (on.http) .{@import("http/ext.zig").extension} else .{}) ++
-    (if (on.dns) .{@import("dns/ext.zig").extension} else .{}) ++
-    .{ @import("channel/ext.zig").extension, @import("isolate/ext.zig").extension };
-/// Every namespace in the tree with its owner, compiled or not: a disabled one is refused by name.
-pub const known = [_]struct { namespace: []const u8, extension: []const u8 }{ ... }; // from stage 1: { path, extension, functions }
-comptime { ext.checkOrder(all); }
+pub const all = [_]ext.Extension{ @import("host/ext.zig").extension, @import("graph/ext.zig").extension } ++
+    (if (on.typescript) [_]ext.Extension{@import("typescript/ext.zig").extension} else [_]ext.Extension{}) ++
+    [_]ext.Extension{ @import("runtime/ext.zig").extension, @import("channel/ext.zig").extension, @import("io/ext.zig").extension, @import("fs/ext.zig").extension } ++
+    (if (on.tls) [_]ext.Extension{@import("tls/ext.zig").extension} else [_]ext.Extension{}) ++
+    (if (on.http) [_]ext.Extension{@import("http/ext.zig").extension} else [_]ext.Extension{}) ++
+    (if (on.dns) [_]ext.Extension{@import("dns/ext.zig").extension} else [_]ext.Extension{}) ++
+    [_]ext.Extension{@import("isolate/ext.zig").extension};
+/// Every glue key in the tree with its owner, compiled or not: a key of a compiled-out extension is
+/// refused with `PermissionDenied`, an unknown one with `InvalidInput`.
+pub const known = [_]ext.Known{
+    .{ .name = "host", .extension = "host" },   .{ .name = "graph", .extension = "graph" },
+    .{ .name = "context", .extension = "graph" }, .{ .name = "io", .extension = "io" },
+    .{ .name = "net", .extension = "io" },      .{ .name = "fs", .extension = "fs" },
+    .{ .name = "tls", .extension = "tls" },     .{ .name = "http", .extension = "http" },
+    .{ .name = "dns", .extension = "dns" },     .{ .name = "isolate", .extension = "isolate" },
+};
+comptime {
+    ext.checkOrder(&all);
+}
 ```
 
 A disabled extension's file is not imported, so it is not compiled.
 
-Deferred, do **not** add in stage 0: `kinds` (stage 2), `errors` and `abi` (stage 1), `ceiling` (stage 2;
-`Config.fs`, `Config.net`, `Config.runtime`, `Config.isolates` and `origine_api_cfg` stay as they are),
-`provides` / `slots` (stage 2), a Zig `poll` hook (stage 2; `Host.settle` is not touched).
+### Each `src/ext/<name>/ext.zig`
 
-### Paths and groups (the descriptor is ready in stage 0, the paths arrive from stage 1)
+| Extension | Descriptor (field values) |
+| --- | --- |
+| `host` | `namespaces = &.{.{ .name = "host", .build = buildHost }}`. `buildHost` is the `.host => …` arm of `bindCapability` (`host.zig:740-760`) moved verbatim; it returns the object with keys `env`, `threading`, `snapshot`. |
+| `graph` | `std = graph std modules` (`src/api/std/graph.zig` `modules()`), `namespaces = &.{ .{ .name = "graph", .build = buildGraph }, .{ .name = "context", .build = buildGraph } }`, `hooks.host_deinit = deinitGraph`. `buildGraph` is the `.graph, .context` arm (`host.zig:766-812`) without the "install once" check, which becomes the generic rule of `bindNamespace` (a key already present on `native` is not set again). |
+| `typescript` | `requires = &.{"graph"}`, `std = transformer/oxc` (`src/api/std/transformer/oxc.zig`). No namespace. |
+| `runtime` | `rust = true`. No namespace, no std module: it exists so the Zig and Rust halves match by name and so `requires = runtime` can be written. |
+| `channel` | `rust = true`, `requires = &.{"runtime"}`, `namespaces = &.{.{ .name = "channel", .bindable = false, .rust = "channel" }}`. |
+| `io` | `rust = true`, `requires = &.{"runtime"}`, `std = net` (`src/api/std/net.zig`), `available = hasRuntime`, `namespaces = &.{ .{ .name = "io", .rust = "io" }, .{ .name = "net", .rust = "net" } }`, `flags = &.{ connectFlag, listenFlag }` (section 9). |
+| `fs` | `rust = true`, `requires = &.{"runtime"}`, `std = fs, io` (`src/api/std/{fs,io}.zig`), `namespaces = &.{.{ .name = "fs", .build = buildFs, .rust = "fsAsync", .rust_available = hasAsyncFs }}`, `hooks.host_deinit = deinitFs`. `buildFs` is the `.fs` arm (`host.zig:761-765`). |
+| `tls`, `http`, `dns` | `rust = true`, `requires = &.{"io"}`, `available = hasRuntime`, one namespace each with `.rust` = its name; `dns` has `std = dns/presets` (`src/api/std/dns.zig`). |
+| `isolate` | `requires = &.{ "channel", "host" }`, `available = hasIsolates`, `namespaces = &.{.{ .name = "isolate", .build = buildIsolate }}`, `hooks.host_deinit = deinitIsolate`. `buildIsolate` is the `.isolate` arm (`host.zig:819-830`) without its `PermissionDenied` line (now `available`). |
 
-README decision 16 groups `api`: `api.sys`, `api.io` and `api.net` are groups of tables; `api.fs`, `api.isolate` and
-`api.graph` are tables that hold sub-tables. Stage 0 changes no name (`Namespace.name` stays the glue's key); it only
-makes the descriptor able to say where a namespace goes, so the stages that create namespaces do not touch `ext.zig`
-again.
+`hasRuntime(h) = h.runtime != null`; `hasAsyncFs(h) = h.runtime != null and h.fs != null and h.fs.?.async`;
+`hasIsolates(h) = h.isolates != null`. They live in the `ext.zig` of the extension that uses them.
+
+Core's std modules are listed in `ext.zig` as `core_std = errors ++ errno ++ text ++ data ++ quansync ++ debug`
+(the `modules()` of `src/api/std/{errors,errno,text,data,quansync,debug}.zig`), so `stdModules` is:
+`core_std`, `graph` ×6, `transformer/oxc`, `net`, `fs`, `io`, `dns/presets` (17 in the default build; the four
+with natives are core's and sit at indices 0 to 3, far below 32).
+
+### Paths (stage 1 on; stage 0 only reserves the shape)
+
+Unchanged from the previous version of this file and agreed with the API-shape work: from stage 1
+`Namespace.name` becomes `path` (`"net.quic"`), groups `sys`, `io`, `net` live in `src/ext/groups.zig`, leaves
+are unique and are the `Op` prefix (`quic.connect`), `known` becomes `{ extension, path, functions[] }` (task
+E1b of [README.md](README.md)) and the native `api` builder (task L2) assembles groups, sub-tables and stubs from
+it. Nothing of this is written in stage 0: do not add `path`, `groups.zig` or `functions`.
+
+## 5. Rust: the split of `HostState`
+
+Today `HostState` (`host.rs:113-157`) holds core, async and feature fields side by side, with `#[cfg(feature)]`
+on the feature ones. Stage 0 splits it into a small core and one slot per extension. Core knows natives,
+classes, slots and hooks; it knows nothing of loops or promises.
+
+```rust
+// origine_ext::host (step 5 writes it inside origine_api; step 10 moves it)
+pub struct HostState {
+    pub core: Core,
+    slots: Vec<Option<Box<dyn Any>>>,   // one per EXTENSIONS entry, filled by `state_new`
+}
+
+pub struct Core {
+    pub isolate: usize,
+    pub classes: HashMap<TypeId, v8::Global<v8::FunctionTemplate>>,
+}
+
+impl HostState {
+    pub fn ext<T: 'static>(&self, slot: &Slot) -> Result<&T, NativeError>;
+    pub fn ext_mut<T: 'static>(&mut self, slot: &Slot) -> Result<&mut T, NativeError>;
+    /// Two slots at once (`runtime` and the caller's): the borrow checker cannot see they are disjoint.
+    pub fn ext2_mut<A: 'static, B: 'static>(&mut self, a: &Slot, b: &Slot) -> Result<(&mut A, &mut B), NativeError>;
+}
+/// An extension's slot index, set once when the registry is first walked.
+pub struct Slot(OnceLock<usize>);
+```
+
+A missing slot or a wrong type is `NativeError::Errno(errno::UNEXPECTED)`: it only happens when the registry is
+wrong. `Slot` indices are equal in every isolate of the process (the registry is a `static`).
+
+### The `runtime` extension
+
+```rust
+// origine_ext_runtime (rust/crates/ext/runtime/); step 5 writes it as origine_api/src/runtime.rs
+pub struct RuntimeState {
+    ceiling: Ceiling,                                        // host.rs:114
+    entries: BTreeMap<u32, RuntimeEntry>,                    // host.rs:118
+    next: u32,
+    pending: Slab<Pending>,
+    timers: BTreeMap<(u32, u32), (u64, AbortHandle)>,
+    clock_start: Instant,
+    completions: CompletionQueue,
+    wake: WakeRx,
+    guests: Vec<&'static dyn RuntimeGuest>,                  // from the registry, in order
+}
+
+struct RuntimeEntry {
+    lp: Rc<Loop>,
+    rt: Option<Runtime>,
+    owner: ScopeKey,
+    state: RtState,
+    /// What guests handed over at cancel, dropped once the loop is quiet (was `Vec<Rc<GrantRecord>>`).
+    held: Vec<Box<dyn Any>>,
+}
+
+/// Implemented by an extension that makes things on a runtime (io, fs, http).
+pub trait RuntimeGuest: Sync {
+    /// Runtime `id` is being cancelled: close what was made on it; return what must live until its loop is quiet.
+    fn canceled(&self, host: &mut HostState, id: u32) -> Vec<Box<dyn Any>> { Vec::new() }
+    /// Runtime `id` is gone (its loop was destroyed).
+    fn removed(&self, host: &mut HostState, id: u32) {}
+    /// Tasks and in-flight ops of runtime `id` that only listen and must not keep the host alive.
+    fn listening(&self, host: &HostState, id: u32) -> Listening { Listening::default() }
+}
+#[derive(Default)]
+pub struct Listening { pub tasks: usize, pub ops: usize }
+```
+
+A guest crate declares `pub static GUEST: origine_ext_runtime::Guest = Guest(&IoGuest);` (`pub struct
+Guest(pub &'static dyn RuntimeGuest);`) and names it in its `extension!` (`guest: GUEST`). The macro stores it
+as `Extension::guest: Option<&'static (dyn Any + Sync)>`: core carries the field without knowing its type, and
+`runtime`'s `state_new` collects `ext.guest?.downcast_ref::<Guest>()` of every registry entry into `guests`, in
+registry order. Core stays free of async types.
+
+What moves into `runtime`: `Pending`, `Completion`, `CompletionQueue`, `Task` (`host.rs:31-69`); from
+`native.rs` the promise half: `Op`, `promise`, `finish`, `settle`, `Hook`, `Wrap` (`native.rs:169-374`); from
+`host.rs` `create_runtime`, `open_runtime`, `start`, `start_timer`, `cancel_timer`, `timer_now`, `begin_close`,
+`cancel_runtime`, `step_draining`, `tick_all`, `take_completions`, `live_items`, `any_ready`, `wait`,
+`loop_of`, `spawn_detached`, `take_pending`, and `poll` / `turn` (`host.rs:571-603`).
+
+### Async natives: `#[runtime::promise]` (owner decision, 2026-12-06)
+
+`#[native]` stays the name of the attribute and becomes **sync only**: its `promise` option is deleted, and
+the `#[method(promise)]` / `#[static_method(promise)]` options of `#[class]` too. An async native is written
+with a second attribute, owned by `runtime`, placed **above** `#[native]` (Rust expands the outermost first):
+
+```rust
+use origine_ext_runtime as runtime;
+
+#[runtime::promise]
+#[native(path = "fsAsync.stat", side_effect = "none")]
+fn fs_async_stat(scope: &mut v8::PinScope<'_, '_>, key: ScopeKey, fs: u32, path: String)
+    -> Result<impl Future<Output = Result<Stat, NativeError>> + use<>, NativeError> { … }
+```
 
 | Item | Decided |
 | --- | --- |
-| Path | `Namespace.name` becomes `path` in stage 1, the first stage that creates a namespace under a group. A path has one segment (`fs`, `isolate`, `graph`) or two (`net.quic`, `io.stream`, `isolate.channel`, `graph.context`). Stage 0 entries are one-segment paths equal to today's glue keys. |
-| Groups | `sys`, `io`, `net`, written once in `src/ext/groups.zig` (`pub const groups = [_][]const u8{ "sys", "io", "net" };`). A group has no owner, no natives, no `available`: it is data, and it is always present. A two-segment path whose first segment is a group is a **member** of it. |
-| Sub-tables | A two-segment path whose first segment is not a group is a **sub-table**: it is mounted into the table of its first segment (`isolate.channel` into `isolate`, `graph.context` into `graph`). Its owner is the parent's owner or an extension the parent's owner `requires` (`isolate` requires `channel`), so the child exists when the parent is built. |
-| Names | The last segment is the namespace's **leaf** and is unique in the whole tree. Op names stay `<leaf>.<fn>` (`quic.connect`, not `net.quic.connect`), so `Op` of `origine:@std/abi`, the errors' `op` field and every `#[native(path = "…")]` are unchanged by grouping. The Zig entry joins them: `path = "net.quic"`, `rust = "quic"`. |
-| `checkOrder` | Also a compile error unless: paths are unique; leaves are unique; every path has one or two segments; a member's group is in `groups`; a sub-table's parent path exists and its owner rule above holds; no leaf equals a group name. |
-| `known` (E1b) | One entry per path of every extension, compiled or not: `{ extension, path, functions[] }`. Group membership is derived from it, so a build without `quic` still has a `net.quic` member, as a stub. |
-| `find(path)` | The extension that owns `path`, and whether it is compiled. Replaces `find(name)` when the paths arrive. |
+| Crate | Proc macros need their own crate: `origine_ext_runtime_macros` (`rust/crates/ext/runtime/macros/`), re-exported as `origine_ext_runtime::promise`. Until step 13 it is a second attribute in `origine_api_macros`, re-exported as `origine_api::runtime::promise`. |
+| Name | `promise`: what JS gets back. Not `async`, which is a keyword (`#[runtime::async]` does not parse). |
+| Accepted functions | Exactly the shapes `#[native(promise)]` accepts today (`origine_api_macros/src/native.rs:270-275`): an `async fn`; a fn returning `impl Future<Output = Result<T, E>>`; a fn returning `Result<Op<…>, NativeError>` (an `Op` carries the runtime id, a hook or a wrap, `native.rs:179-215`). `T: IntoJs`, `E: Into<NativeError>`. |
+| Expansion | 1 rename the user's fn to `<name>__future` (private, same signature). 2 emit a fn named `<name>` with the same parameters returning `Result<v8::Local<'s, v8::Promise>, NativeError>`, whose body calls `::origine_ext_runtime::promise(scope, <name>__future(args…))` (the body of today's `native::promise`, `native.rs:277-319`, which moves to `runtime`). 3 keep every other attribute (`#[native(...)]` included) on the emitted fn. |
+| What `#[native]` sees | A sync fn whose result is a JS value (`v8::Local<Promise>` is `IntoJs`). It needs no async knowledge, and argument decoding still happens before the promise exists, so a `TypeError` is thrown synchronously as today (impl/00 §4). |
+| Class methods | `#[runtime::promise]` on the method inside the `#[class]` impl block, above `#[method]` / `#[static_method]`; same expansion. |
+| Misuse | `#[runtime::promise]` below `#[native]`, or on a fn with no future: a `compile_error!` naming the rule. An `async fn` under `#[native]` alone: `#[native]`'s existing error, reworded to "add `#[runtime::promise]` above `#[native]`". |
+| Dependency | A crate with async natives depends on `origine_ext_runtime` (it names the attribute); the compiler enforces it. |
 
-**Assembly** (stage 0: `bindNamespace` serves each glue key as today; stages 1 to 5: `api` is built by L2 for the
-migrated paths and by `bindNamespace` for the rest; stage 6: L2 only). A realm's `api` comes from one template:
 
-1. `api` has one lazy data property per top-level table path (`fs`, `isolate`, `graph`) and one data property per
-   group. The properties exist whatever the build: they come from `known`, not from the compiled set.
-2. A group object is created with the template, frozen, null-prototype, with one lazy data property per member
-   path in `known`. Reading a member builds its table once and caches it in the realm slot under its path, so
-   `api.net.tcp === api.net.tcp` and destructuring `const { tcp } = api.net` never throws.
-3. Building a table: extension compiled and `available` -> `build` plus the Rust natives of the leaf, as
-   `bindNamespace` does today; else a **stub** with the same keys from `known`, whose functions throw
-   `Unsupported` (`PermissionDenied` when `available` is false).
-4. A sub-table is built with its parent, before the parent is frozen, and set on it under its leaf name
-   (`api.isolate.channel`); a missing child is a stub like any other.
-5. Isolate grants change which extensions are compiled-and-available for the child, not the shape: the child's
-   `api` is the same template with stub tables for the extensions it was not granted.
-6. Nothing in the groups is a native: `deny`, `denied` and `override` are `origine:@std/api` and work on paths
-   (`'net.quic'`), so no native knows what a group is except the builder.
+Where every other field of today's `HostState` goes:
 
-| Stage | Paths that appear |
+| Field (`host.rs`) | Goes to |
 | --- | --- |
-| 0 | none: glue keys. `known` and `Namespace` carry them as one-segment paths. |
-| 1 | `sys.host`, `sys.stdio`, `sys.time`, `sys.random` |
-| 2 | `io.loop`, `io.handle`, `io.timer`, `io.stream`, `net.tcp`, `net.udp` |
-| 3 | `net.tls`, `fs` |
-| 4 | `net.quic`, `net.h2`, `net.h3` |
-| 5 | `net.http`, `net.dns` |
-| 7 | `graph`, `graph.context`, `isolate`, `isolate.channel`, `isolate.snapshot` |
+| `isolate`, `classes` | `Core` |
+| `ceiling`, `runtimes`, `next_runtime`, `pending`, `timers`, `clock_start`, `completions`, `wake` | `RuntimeState` (slot of `runtime`) |
+| `fs` (`FsConfig`), `grants`, `next_grant` | `FsState` (slot of `fs`) |
+| `net`, `hubs`, `next_hub`, `closings`, `events`, `refill`, `idle`, `js_streams`, and per runtime the `conns` and `closers` of `RuntimeEntry` (as `BTreeMap<u32, (Conns, Closers)>`) | `IoState` (slot of `io`) |
+| `http`, `h2_hubs`, `next_h2_hub` | `HttpState` (slot of `http`; rename today's `http::HttpState` to `http::Sessions` to free the name) |
+| `chan_waits`, `identity`, `port_factory` | `ChannelState` (slot of `channel`) |
 
-Until a path appears, its old glue key is served by `bindNamespace` and is not reachable from the new `api`
-(L2's "unmigrated namespaces served through stage 0's `bindNamespace`").
+| Today (`impl HostState`) | Becomes |
+| --- | --- |
+| the runtime and promise functions listed above | methods of `RuntimeState`, or free functions of `origine_ext_runtime` taking `&mut HostState` where they call guests (`cancel_runtime`, `step_draining`, `live_items`, `drop_all` phase c) |
+| `configure` | gone; `origine_api_configure` calls every `configure` hook (`runtime` reads the ceiling, `fs` the fs root, `io` the net rules) |
+| `grant`, `prepare_grant`, `register_grant` | functions of `origine_ext_fs` over `ext2_mut::<RuntimeState, FsState>` |
+| `conns_of`, `closers_of`, `idle_of` | functions of `origine_ext_io` over `ext_mut::<IoState>` |
+| `drop_all` | section 8 |
 
-## 4. The Rust descriptor
+## 6. The Rust descriptor
 
-`rust/crates/origine_ext/src/ext.rs`.
+`origine_ext::ext` (step 1 writes it as `origine_api::ext`; step 10 moves it).
 
 ```rust
 pub struct Extension {
@@ -187,238 +343,629 @@ pub struct Extension {
     /// `#[native]` functions and `#[class]` installers. The namespace is the first segment of `path`.
     pub natives: &'static [RawNative],
     pub hooks: Hooks,
+    pub slot: &'static Slot,
+    /// A `runtime` guest (`origine_ext_runtime::RuntimeGuest`), opaque to core. Read only by `runtime`.
+    pub guest: Option<&'static (dyn Any + Sync)>,
 }
 
+#[derive(Clone, Copy)]
 pub struct Hooks {
-    /// Once per process, at the first attach, in registry order.
+    /// Once per process, at the first attach, in registry order. No extension uses it in stage 0.
     pub process_init: Option<fn()>,
-    /// The extension's per-host state; stored in `HostState.slots[index]`.
+    /// The extension's per-host state, stored in its slot at attach.
     pub state_new: Option<fn() -> Box<dyn Any>>,
-    /// Reads its part of the embedder's ceiling (`origine_api_cfg`).
+    /// Reads its part of the embedder's ceiling (`origine_api_cfg`), right after attach.
     pub configure: Option<fn(&mut HostState, &OriginCfg)>,
-    /// `io` only: tick every runtime and advance closing ones; returns the close promises that are done.
-    pub tick: Option<fn(&mut HostState) -> Vec<Pending>>,
-    /// `io` only: block until a loop, the wake channel, a timer or the timeout fires.
+    /// `runtime` only: run ready work without blocking; returns how many promises or callbacks ran.
+    pub tick: Option<fn(&mut v8::PinScope<'_, '_, ()>) -> usize>,
+    /// `runtime` only: block until there is work, the wake fd fires, or `timeout` (None = forever).
     pub wait: Option<fn(&mut HostState, Option<Duration>)>,
-    /// Deliver queued events to JS; returns how many promises or handlers ran.
+    /// Delivers queued events to JS; returns how many promises or handlers ran.
     pub deliver: Option<fn(&mut v8::PinScope<'_, '_, ()>) -> usize>,
-    /// What still keeps the host alive.
+    /// Items that keep the host alive.
     pub work: Option<fn(&HostState) -> usize>,
-    /// A realm is gone: drop what was kept for it.
+    /// Whether something can be run or delivered now without waiting.
+    pub ready: Option<fn(&HostState) -> bool>,
+    /// A realm is gone. Wired in stage 0, implemented by no extension until stage 2.
     pub realm_release: Option<fn(&mut HostState, ScopeKey)>,
-    /// Teardown phase 1: release every V8 `Global` and queued value the extension holds.
+    /// Teardown phase 1: release every V8 `Global` and queued value it holds.
     pub state_drop: Option<fn(&mut HostState)>,
-    /// Teardown phase 2, `io` only: cancel and drain the runtimes.
+    /// Teardown phase 2: `runtime` cancels and drains every loop; the others clear what was kept for the drain.
     pub shutdown: Option<fn(&mut HostState)>,
+}
+impl Hooks { pub const NONE: Hooks = Hooks { process_init: None, /* … every field None */ }; }
+```
+
+Core's C entry points only walk hooks: `origine_api_poll` = `tick` hooks, then `deliver` hooks; if `block`
+and nothing ran, the `wait` hook, then `tick` and `deliver` again; it returns the sum of `work`.
+`origine_api_has_work` = sum of `work` > 0.
+
+The hooks and guests each extension implements, and the code they are made from:
+
+| Extension | Hook / guest | Body (today's code) |
+| --- | --- | --- |
+| `runtime` | `state_new`, `configure` | `RuntimeState` with the wake fd; `ceiling` from `cfg` (`lib.rs:149-153`) |
+| | `tick` | `tick_all`; `closed = step_draining`; `completions = take_completions`; `finish` the closed; run the completions; the trailing "completions not empty" count (`host.rs:583-603` minus the deliveries) |
+| | `wait`, `work`, `ready` | `wait` (`host.rs:410-440`); the runtime part of `live_items` (`host.rs:386-398`, subtracting each guest's `listening`) plus `completions.len()`; `any_ready` minus `events` |
+| | `state_drop` | `pending.clear()`, `completions.clear()` |
+| | `shutdown` | cancel every runtime (calling each guest's `canceled`), drain at most 2000 turns (`step_draining` + `wait` 5 ms, calling `removed`), `entries.clear()`, `pending.clear()` (`host.rs:541-558`) |
+| `channel` | `state_new`, `deliver`, `work` | `ChannelState::default()`; `channel::service` (`host.rs:589`); `chan_waits.len()` (`host.rs:399`) |
+| | `state_drop` | clear `chan_waits`, `port_factory`; `channel::release_owned(core.isolate)` (`host.rs:536-540`) |
+| `io` | `state_new`, `configure` | `IoState::default()`; `net` from `cfg.net_rules` (the parse at `lib.rs:164-170`) |
+| | `deliver`, `work`, `ready` | `sub::refill` then `sub::deliver_all` (`host.rs:590-591`); `events.len()` (`host.rs:399`); `!events.is_empty()` (`host.rs:404`) |
+| | guest `listening` | `(idle.pumps, idle.recving)` of runtime `id` (`host.rs:390`) |
+| | guest `canceled` | `sub::drop_hubs`, `js_streams.drop_runtime`, close its `conns`, `close_now` its `closers` (`host.rs:321-331`); returns nothing |
+| | guest `removed` | `idle.remove(&id)`, drop its `conns`/`closers` entry (`host.rs:364`) |
+| | `state_drop`, `shutdown` | clear `hubs`, `js_streams`, `closings`, `events` (`host.rs:527-535`); clear `hubs`, `idle` (`host.rs:556-557`) |
+| `fs` | `state_new`, `configure` | `FsState::default()`; the `FsConfig` from `cfg.fs_root_fd`, `fs_write`, `fs_async` (`lib.rs:154-161`) |
+| | guest `canceled` | remove the grants of runtime `id` from `grants` and return them boxed (`host.rs:334-341`) |
+| | `shutdown` | clear `grants` (`host.rs:555`) |
+| `http` | `state_new`, guest `canceled` | `HttpState::default()`; `h2_hubs.retain(|_, hub| hub.runtime() != id)` (`host.rs:333`) |
+| | `state_drop` | clear `h2_hubs`, `http` (`host.rs:528,533`) |
+| `tls`, `dns` | none | |
+
+### `extension!`
+
+A proc macro in `origine_api_macros` (new file `extension.rs`, exported from `lib.rs`):
+
+```rust
+origine_api::extension! {
+    name: "io",
+    natives: [io_create, io_runtime, Io, IoTimer, /* … */ #[cfg(feature = "tls")] TlsStreamUnshaped],
+    hooks: { state_new: state_new, configure: configure, deliver: deliver, work: work, ready: ready,
+             state_drop: state_drop, shutdown: shutdown },
+    guest: GUEST,
 }
 ```
 
-| Item | Method | Notes |
-| --- | --- | --- |
-| `RawNative` | Remove the `needs` field and `enum Needs` (`native.rs:29-49`); availability is the Zig `Namespace.available`. Remove `ORIGINE_API_NEEDS_*` and the `needs` member from `origine_api.h` and `src/api/api_abi.zig`; regenerate (`just gen-contracts`). | 95 attributes carry `needs = …` today; it is uniform per namespace (R G2), so nothing is lost. |
-| `extension!` | A **proc macro** in `origine_api_macros` (new file `extension.rs`). Input: `name: "…"`, `natives: [ident, …]`, `hooks: { key: path, … }`. For each ident: lower-case first letter -> `NATIVE_<UPPER>` (as `native.rs:284`), else `CLASS_<UPPER_SNAKE>` (as `class.rs:105`). Output: `pub static EXTENSION: ::origine_ext::ext::Extension`. | A `macro_rules!` cannot build those identifiers. Idents may be paths (`stream::take`): mangle the last segment. |
-| Unlisted native | `#[native]` and `#[class]` put `#[deny(dead_code)]` on the constant they emit. It is `pub(crate)`, so one that no `extension!` references is dead code and the crate does not compile. | **First thing to verify in step 1**: add a native, leave it out of the list, build. If rustc does not report it (the lint may be silenced for macro output), put the same check in `rust/scripts/check-natives.py`, which already parses these sources (`docs/contracts.md` surface B), and say so in the commit. |
-| Slots | `HostState.slots: Vec<Option<Box<dyn Any>>>`, one entry per `EXTENSIONS` element, filled by `state_new` at attach. Each extension crate has `static SLOT: OnceLock<usize>` set by the support crate when it first walks the registry, and uses `host.ext::<T>(&SLOT)` / `host.ext_mut::<T>(&SLOT)` (return `Result<_, NativeError>`: the slot is missing only if the registry is wrong). | The index is the same for every isolate of the process because the registry is a `static`. |
-| Generated paths | The macros emit `::origine_ext::…` instead of `::origine_api::…` (`native.rs:216-316`, `class.rs:205-278`, `derive.rs:64-70`); the support crate has `extern crate self as origine_ext;` (as `lib.rs:17` does today). | |
+- Each `natives` entry is an identifier or a path; attributes on it (`#[cfg]`) are kept on the array element.
+  The last segment is mangled: starts lower case → `NATIVE_<UPPER>` (`name.to_string().to_uppercase()`, as
+  `native.rs:284`); starts upper case → `CLASS_<UPPER_SNAKE>` (`upper_snake`, as `class.rs:249`).
+- Output: `pub static SLOT: Slot = Slot::new();` and
+  `pub static EXTENSION: <krate>::ext::Extension = Extension { name, natives: &[…], hooks: Hooks { …, ..Hooks::NONE }, slot: &SLOT, guest: Some(&GUEST) /* or None */ };`
+  where `<krate>` is `::origine_api` until step 10 and `::origine_ext` after it.
+- `hooks` keys are the field names of `Hooks`; an unknown key is a compile error.
 
-The registry, in the root crate because the support crate cannot see the extension crates:
+### Unlisted natives are a compile error
+
+`#[native]` and `#[class]` emit their constant as `pub(crate) const`, today with a `call_site` span
+(`format_ident!`, `native.rs:285`, `class.rs:249`). Change both to:
 
 ```rust
-// rust/src/extensions.rs
+let table = syn::Ident::new(&format!("NATIVE_{}", name.to_string().to_uppercase()), name.span());   // native.rs
+let table = syn::Ident::new(&format!("CLASS_{}", upper_snake(&type_ident.to_string())), type_ident.span()); // class.rs
+// and in the emitted item:
+#[deny(dead_code)]
+pub(crate) const #table: …
+```
+
+The ident then carries the span of the user's own `fn` / `impl`, so rustc does not treat the constant as
+macro-generated and reports it when nothing references it. A constant that no `extension!` lists is unused
+and the crate does not compile. Whether rustc reports it can only be settled by a build: step 1 checks it
+first (section 10). If it does not fire, the fallback is fixed: `rust/scripts/check-natives.py` gains the
+rule "every `#[native]` fn and `#[class]` impl in `rust/crates/{origine_ext,ext/*}/src` is named in its crate's
+`extension!`", which `just check-contracts` runs; say so in the step's commit message.
+
+### The registry and the C entry points
+
+```rust
+// rust/src/extensions.rs (step 12; until then the same list is in origine_api/src/registry.rs)
 pub static EXTENSIONS: &[&Extension] = &[
+    &origine_ext_runtime::EXTENSION,
+    &origine_ext_channel::EXTENSION,
     &origine_ext_io::EXTENSION,
     &origine_ext_fs::EXTENSION,
     #[cfg(feature = "tls")] &origine_ext_tls::EXTENSION,
     #[cfg(feature = "http")] &origine_ext_http::EXTENSION,
     #[cfg(feature = "dns")] &origine_ext_dns::EXTENSION,
-    &origine_ext_channel::EXTENSION,
 ];
 ```
 
+`origine_ext` cannot name the extension crates, so it receives the list once: the root's
+`origine_api_attach_isolate` calls `origine_ext::registry::install(EXTENSIONS)` (a `OnceLock<&'static
+[&'static Extension]>`; the first call sets each `Slot` to its index and runs `process_init` in order).
+
 `rust/src/api.rs` holds every host-level C entry point, unchanged in name and signature (`origine_api.h`):
 `origine_api_attach_isolate`, `_detach_isolate`, `_configure`, `_net_rules_check`, `_poll`, `_has_work`,
-`_pollable`, `_wake`, `_natives_count`, `_natives_get`, plus two new ones:
+`_pollable`, `_wake`, `_natives_count`, `_natives_get`, and adds:
 
 | New C function | Does |
 | --- | --- |
-| `size_t origine_api_ext_count(void)` / `int origine_api_ext_get(size_t index, origine_api_ext *out)` with `{ const char *name; size_t first_native; size_t native_count; }` | lets Zig match the Rust half of an extension by name |
-| `void origine_api_realm_release(void *isolate, size_t scope_key)` | runs every `realm_release` hook in reverse order. Called from `Host.release` (`host.zig:551`). Today nothing tells Rust that a realm died, and a `ScopeState` address can be reused (R G8) |
+| `size_t origine_api_ext_count(void)`; `int origine_api_ext_get(size_t index, origine_api_ext *out)`, `typedef struct { const char *name; size_t first_native; size_t native_count; } origine_api_ext;` | lets Zig match each Zig descriptor with `rust = true` to a Rust one by name; checked in `Host.create` under `std.debug.runtime_safety` and by one managed test |
+| `void origine_api_realm_release(void *isolate, size_t scope_key)` | runs every `realm_release` hook in reverse registry order; no-op when nothing is attached. Called from `Host.release` (`host.zig:556`) with `@intFromPtr(state)` (the `ScopeKey` value of `native.rs:153-163`) |
 
-`origine_api_natives_get` iterates the natives of `EXTENSIONS` flattened in order.
+`origine_api_natives_count/get` index the flattened natives of `EXTENSIONS`, built once into a
+`OnceLock<Vec<RawNative>>` (`RawNative` is `Copy`) next to today's `c_paths` (`registry.rs:183-187`).
 
-## 5. Crates and what each is made from
+## 7. Crates and what each is made from
 
 Source paths are under `rust/crates/origine_api/src/`.
 
 | Crate | Path | Made from | Depends on |
 | --- | --- | --- | --- |
-| `origine_ext` | `rust/crates/origine_ext/` | `native.rs`, `class.rs`, `gc.rs`, `decode.rs`, `encode.rs`, `pinned.rs`, `sys.rs`, `abi_gen.rs`, new `ext.rs`; from `fs.rs`: `ReadInto`, `AllocRead` (`fs.rs:367-420`) into `pinned.rs`; from `host.rs`: `Pending`, `Completion`, `CompletionQueue`, the wake channel, `classes`, `slots`, and `poll` / `turn` / `live_items` / `drop_all` as loops over hooks | `origine_api_core`, `origine_api_macros`, `v8` |
-| `origine_ext_io` | `rust/crates/ext/io/` | `io.rs`, `conn.rs`, `sub.rs`, `net.rs`, `stream.rs`, `udp.rs`, `sockstream.rs`; from `host.rs`: `RuntimeEntry`, `RtState`, `create_runtime`, `start`, the timers, `begin_close`, `step_draining`, `tick_all`, `wait`, the runtime part of `live_items`, `loop_of`, `conns_of`, `closers_of`, `idle_of`, `spawn_detached`; the io ceiling and net rules; from `tls.rs`: the three stream classes (see E4) | `origine_ext`, `origine_io`; feature `tls`: `origine_tls`, `origine_transport` |
-| `origine_ext_fs` | `rust/crates/ext/fs/` | `fs.rs`; from `host.rs`: `FsConfig`, `GrantRecord`, `grant`, `prepare_grant`, `register_grant` | `origine_ext`, `origine_ext_io`, `origine_api_fs` |
-| `origine_ext_tls` | `rust/crates/ext/tls/` | `tls.rs` without the three stream classes | `origine_ext`, `origine_ext_io` with its `tls` feature, `origine_tls` |
-| `origine_ext_http` | `rust/crates/ext/http/` | `http.rs`, `h2.rs`, `fields.rs` | `origine_ext`, `origine_ext_io`, `origine_h2`, `origine_transport` |
-| `origine_ext_dns` | `rust/crates/ext/dns/` | `dns.rs` | `origine_ext`, `origine_ext_io`, `origine_dns`, `origine_transport`; feature `tls`: `origine_ext_tls` |
-| `origine_ext_channel` | `rust/crates/ext/channel/` | `channel.rs`, `message.rs`, the C exports `origine_api_channel_close` and `origine_api_stash_discard` | `origine_ext` |
-| `origine_native` | `rust/` (root) | `src/lib.rs`, new `src/extensions.rs`, `src/api.rs` | all of the above, `origine_alloc`, `origine_repl`, optional `origine_oxc` |
+| `origine_ext` | `rust/crates/origine_ext/` | `native.rs` without its promise half, `class.rs`, `gc.rs`, `decode.rs`, `encode.rs`, `pinned.rs`, `sys.rs` (minus the wait), `abi_gen.rs`, `ext.rs` (new), `registry.rs` (the flattening and `install`, not the list); `host.rs`: `HostState`, `Core`, `Slot`; `ReadInto`, `AllocRead` from `fs.rs:367-420` into `pinned.rs`; `include/origine_api.h` | `origine_api_core`, `origine_api_macros`, `v8` |
+| `origine_ext_runtime` | `rust/crates/ext/runtime/` | `runtime.rs` (step 5): `RuntimeState`, `RuntimeGuest`, the promise half of `native.rs`, the runtime part of `host.rs`, `sys::wait_readable` and the wake channel | `origine_ext`, `origine_io`, `origine_api_core` |
+| `origine_ext_runtime_macros` | `rust/crates/ext/runtime/macros/` | the `#[runtime::promise]` attribute (section 5), from step 13; until then it lives in `origine_api_macros` | `syn`, `quote`, `proc-macro2` (proc-macro crate) |
+| `origine_ext_channel` | `rust/crates/ext/channel/` | `channel.rs`, `message.rs` (with `origine_api_channel_close`, `origine_api_stash_discard`) | `origine_ext`, `origine_ext_runtime` |
+| `origine_ext_io` | `rust/crates/ext/io/` | `io.rs`, `conn.rs`, `sub.rs`, `net.rs`, `stream.rs`, `udp.rs`, `sockstream.rs`; `IoState` and its hooks; the three TLS stream classes from `tls.rs:364-551` under `#[cfg(feature = "tls")]` (E4) | `origine_ext`, `origine_ext_runtime`, `origine_io`; feature `tls`: `origine_tls`, `origine_transport` |
+| `origine_ext_fs` | `rust/crates/ext/fs/` | `fs.rs`, `FsConfig`, `GrantRecord`, `grant`, `prepare_grant`, `register_grant` (`host.rs:71-81,444-490`), `FsState` and its hooks | `origine_ext`, `origine_ext_runtime`, `origine_api_fs`, `origine_io` |
+| `origine_ext_tls` | `rust/crates/ext/tls/` | `tls.rs` without the three stream classes | `origine_ext`, `origine_ext_io` (feature `tls`), `origine_tls`, `origine_transport` |
+| `origine_ext_http` | `rust/crates/ext/http/` | `http.rs`, `h2.rs`, `fields.rs`, `HttpState` and its hooks | `origine_ext`, `origine_ext_io`, `origine_h2`, `origine_transport` |
+| `origine_ext_dns` | `rust/crates/ext/dns/` | `dns.rs` | `origine_ext`, `origine_ext_io`, `origine_dns`, `origine_transport`; feature `tls`: `origine_ext_tls` (E5) |
+| `origine_native` (root) | `rust/` | `src/lib.rs`, `src/extensions.rs`, `src/api.rs` (`lib.rs` of `origine_api` minus the re-exports) | all of the above, `origine_alloc`, `origine_repl`, optional `origine_oxc` |
 
-Dependency graph: `origine_ext` -> `origine_ext_io` -> { `fs`, `tls`, `http`, `dns` }; `channel` only needs
-`origine_ext`. The four leaves and `channel` compile in parallel.
+Dependency graph: `origine_ext` → `runtime` → { `channel`, `io`, `fs` }; `io` → { `tls`, `http`, `dns` }. Once `io`
+builds, `tls`, `http` and `dns` compile in parallel; `channel` and `fs` compile in parallel with `io`. A sync-only
+extension (none among the Rust ones today) would depend on `origine_ext` alone.
 
-Per crate: `Cargo.toml` (`edition.workspace = true`, `publish = false`, `[lints] workspace = true`),
-`BUILD.bazel` modelled on `rust/crates/origine_api/BUILD.bazel` (a `rust_library` with `lint_config`,
-`rustc_flags = rust_opt("<crate>")`, `registry_deps("<crate>")`; **no runnable `rust_test`**, these crates link
-V8; a `manual` lint-only one as today), and a `rust_sources` filegroup for the contract checks.
+Per crate:
 
-Workspace and build files:
+```toml
+# rust/crates/ext/<name>/Cargo.toml
+[package]
+name = "origine_ext_<name>"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+[dependencies]       # as the table above, each `.workspace = true`
+[features]           # io: tls = ["dep:origine_tls", "dep:origine_transport"]; dns: tls = ["dep:origine_ext_tls"]
+[lints]
+workspace = true
+```
+
+```python
+# rust/crates/ext/<name>/BUILD.bazel, modelled on rust/crates/origine_api/BUILD.bazel
+rust_library(
+    name = "<name>",                       # label //rust/crates/ext/<name>, crate name set below
+    crate_name = "origine_ext_<name>",
+    lint_config = "//rust:lints",
+    srcs = glob(["src/**/*.rs"]),
+    crate_root = "src/lib.rs",
+    rustc_flags = rust_opt("origine_ext_<name>"),
+    deps = [...] + registry_deps("origine_ext_<name>"),   # as the table above
+    proc_macro_deps = ["//rust/crates/origine_api_macros"],
+    visibility = ["//visibility:public"],
+)
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+rust_test(name = "<name>_test", lint_config = "//rust:lints", crate = ":<name>", tags = ["manual"])  # lint-only, never run (links V8)
+```
+
+`origine_ext_io` and `origine_ext_dns` pass `crate_features = if_ext("tls", ["tls"])` and add the optional deps
+with `if_ext("tls", [...])`.
+
+Workspace and build files (the step that changes each is in section 10):
 
 | File | Change |
 | --- | --- |
-| `rust/Cargo.toml:5` | `members = ["crates/*", "crates/ext/*"]`, `exclude = ["crates/ext"]` (the glob would otherwise take `crates/ext` as a member) |
-| `rust/Cargo.toml:17-39` | a `[workspace.dependencies]` line per new crate; drop `origine_api` at the end |
-| `rust/Cargo.toml:71-80` | `tls = ["dep:origine_ext_tls", "origine_ext_io/tls", "origine_ext_dns?/tls"]`, `http = ["dep:origine_ext_http"]`, `dns = ["dep:origine_ext_dns"]`, `typescript` unchanged, `quic` deleted, `default` without `quic` |
-| `rust/Cargo.toml:92-100` | `opt-level = 3` for `origine_ext` and every `origine_ext_*` (they replace `origine_api`) |
-| `rust/src/lib.rs` | `pub use` each extension crate (their `#[no_mangle]` items must reach the archive) and `mod extensions; mod api;` |
-| `build/bazel/opt.bzl`, `build/bazel/model.py` | an entry per new crate where `origine_api` has one |
-| `build/bazel/rust_dependencies.bzl` | regenerate with `just bazel-sync-rust-deps` |
-| `docs/contracts.md` surfaces B and C, `rust/scripts/check-natives.py`, `build/bazel/contracts/BUILD.bazel` | new source paths; the header stays `origine_api.h` in `rust/crates/origine_ext/include/` |
-
-## 6. Edges the split cuts
-
-Cut each edge **inside `origine_api` first** (it still compiles as one crate), then move files.
-
-| # | Edge today | Cut |
-| --- | --- | --- |
-| E1 | `host.rs` names `Conn`, `io::Closers`, `sub::{Events, Hub, Idle}` and calls `channel::service`, `sub::refill`, `sub::deliver_all`, `channel::release_owned` (`host.rs:25-28,100-103,133-146,540,589-591`) | Those fields move into the slot states of `io` and `channel`. `turn` = every `tick` hook, take completions, every `deliver` hook, finish the closed promises, run the completions. `poll`'s blocking wait = the `wait` hooks. `live_items` = queued completions + the sum of `work` hooks. |
-| E2 | A draining runtime keeps fs grants and releases them after its tasks are gone (`host.rs:84-99`) | `origine_ext_io` declares `pub trait RuntimeGuest { fn drained(&self); }` and a per-runtime list of `Rc<dyn RuntimeGuest>`; `fs` registers its grants. `io` never names a grant. |
-| E3 | `stream.rs` and `tls.rs` use `fs::{AllocRead, ReadInto}` (`stream.rs:18`, `tls.rs:25`) | Both types move to `origine_ext::pinned`. |
-| E4 | `io` and `tls` use each other: `stream.rs:72-83` and `sockstream.rs:97` build and unwrap `tls::{TlsStreamUnshaped, PullTlsStream, EventTlsStream}`; `net.rs:36-45` holds an `origine_tls::TlsStream`; `tls.rs:23-30` uses `conn`, `net`, `stream`, `sockstream` | The three TLS stream classes (`tls.rs:364-551`) move into `origine_ext_io` under `#[cfg(feature = "tls")]`, next to `Endpoint::Tls`, and are listed in `origine_ext_io`'s `extension!` under the same `cfg`. Their `path`s stay `tls.*`, so they are still installed under `native.tls`. `origine_ext_tls` then depends on `io`, one way. This is the only place where a crate lists natives of a namespace it does not own; stage 2 ends it (`stream::KIND`). Do **not** design that slot here. |
-| E5 | `dns.rs:276,307` uses `tls::RootPki`, `tls::tls_error_of` | `origine_ext_dns` depends on `origine_ext_tls` under its own `tls` feature; both items become `pub`. |
-| E6 | `h2.rs`, `http.rs` use `io::{Closable, Io, IoCore}`, `sockstream::{StreamArg, Under}`, `stream::resolved` | A plain dependency on `origine_ext_io`; the items become `pub`. `sockstream.rs`'s `cfg(any(feature = "tls", feature = "http"))` items are compiled always (they are `io`'s own). |
-| E7 | `origine_api_configure` fills the io ceiling, the fs root and the net rules in one function (`lib.rs:146-172`) | It stays one C function, in `rust/src/api.rs`, and calls each extension's `configure` hook with the same `OriginCfg`. `HostState::configure` goes. |
-| E8 | Macro output names `::origine_api::` | See section 4. |
-| E9 | `pub(crate)` items used across the new boundaries | `pub`, with `#[doc(hidden)]` when they are not meant as API. Let the compiler list them; do not widen anything it does not ask for. |
-
-The only `#[cfg(feature = …)]` left in the extension crates after this stage is `tls` inside `origine_ext_io`
-(E4) and `origine_ext_dns` (E5).
-
-## 7. The manifest and the build
-
-`build/extensions.bzl` replaces `FEATURES` and `if_feature` of `build/bazel/features.bzl` (`COMPRESSION` stays there).
-
-```python
-EXTENSIONS = ["typescript", "tls", "http", "dns"]
-KNOWN = {
-    "typescript": {"doc": "oxc TypeScript/JSX transformer", "requires": ["graph"], "cargo": ["typescript"], "native_deps": []},
-    "tls":  {"doc": "TLS (rustls on AWS-LC)", "requires": ["io"], "cargo": ["tls"],  "native_deps": ["//lib/aws-lc:aws_lc_crypto"]},
-    "http": {"doc": "HTTP/2 client and server", "requires": ["io"], "cargo": ["http"], "native_deps": ["@origine_nghttp2//:nghttp2"]},
-    "dns":  {"doc": "DNS resolver", "requires": ["io"], "cargo": ["dns"],  "native_deps": []},
-}
-def if_ext(name, value): ...   # the body of today's if_feature, checking `name in KNOWN`
-```
-
-| Consumer | Change |
-| --- | --- |
-| `build/bazel/settings/BUILD.bazel:17-23` | one `bool_flag` + `<name>_on` per `KNOWN` key, `build_setting_default = name in EXTENSIONS`. Flag names do not change. Delete the `networking_on` group (`:26-29`) once nothing uses it (step 14). |
-| `src/BUILD.bazel:78-86` | `origine_config` booleans from `KNOWN`; `implies` takes **a list** per option (`zig_options.bzl:34-36` checks one today) and reports `<a> requires <b>` |
-| `src/BUILD.bazel:155-163` | `_NATIVE_DEPS` ends with `if_ext(n, KNOWN[n]["native_deps"])` for each `n` |
-| `rust/BUILD.bazel:30-36` | `crate_features` from `KNOWN[n]["cargo"]`; `deps` add `if_ext(n, ["//rust/crates/ext/" + n])` for the Rust-backed optional ones |
-| `build/bazel/model.py:56-58`, `build.py` | read `KNOWN` and `EXTENSIONS` from the new file; `-F` and `+name` keep their meaning |
-| `build.zig:32-47,54-59` | one table constant of the optional extensions (name, description, requires) drives the options, `origine_config`, the cargo feature string and the requires check. `check-contracts` fails when its names differ from `KNOWN`. `build.zig` is retired at the Bazel cutover; no mirror file is generated for it |
-| the `quic` flag | deleted everywhere (`features.bzl:25-28`, `build.zig:39-46,59,81,135`, `rust/Cargo.toml:72,80`, `rust/BUILD.bazel:31`): it gates no Rust code. It returns in stage 4 |
-
-`check-contracts` additions: the root's Cargo `[features]` names equal the union of `KNOWN[*]["cargo"]`; every
-`KNOWN` name is in `src/ext/index.zig`'s `known`.
+| `rust/Cargo.toml:5` | `members = ["crates/*", "crates/ext/*"]`, `exclude = ["crates/ext"]` (the glob takes `crates/ext` itself otherwise) |
+| `rust/Cargo.toml:17-39` | a `[workspace.dependencies]` line per new crate; `origine_api` removed in step 15 |
+| `rust/Cargo.toml:65-80` | `[dependencies]`: the extension crates (`origine_ext_tls`, `_http`, `_dns` optional); `[features]`: `tls = ["dep:origine_ext_tls", "origine_ext_io/tls", "origine_ext_dns?/tls"]`, `http = ["dep:origine_ext_http"]`, `dns = ["dep:origine_ext_dns"]`, `typescript` unchanged, `quic` deleted, `default = ["typescript", "http", "tls", "dns"]` |
+| `rust/Cargo.toml:99-100` | `[profile.release.package.<crate>] opt-level = 3` for `origine_ext` and every `origine_ext_*` (they replace `origine_api`) |
+| `rust/src/lib.rs` | `pub use` of `origine_ext` and each extension crate (their `#[no_mangle]` items must reach the archive), `mod extensions; mod api;` |
+| `build/bazel/opt.bzl:29-45` `RUST_CRATES` | an entry `"0"` per new crate where `origine_api` has one; `origine_api` removed in step 15 |
+| `build/bazel/rust_dependencies.bzl` | regenerated by `just bazel-sync-rust-deps` after any `Cargo.toml` change |
+| `justfile:67` (`check-rust`) | `//rust/crates/origine_api:api_test` becomes the lint-only targets of the new crates |
+| `build/bazel/contracts/BUILD.bazel:27,42,108,125,145`, `rust/scripts/check-natives.py:22`, `docs/contracts.md` B and C | the new source paths; the header moves to `rust/crates/origine_ext/include/origine_api.h` (name unchanged) |
 
 ## 8. Lifecycle in stage 0
 
 ```
-process   process_init      at the first attach, registry order (no extension needs it yet)
-snapshot  std collection    Host.modules = ext.stdModules(index.all)
-host      Host.create       Zig `host_init` hooks in order; the Rust side is not attached yet
-realm     Host.install      unchanged, except that `native.bind` is the generic bindNamespace
-run       origine_api_poll  turn: `tick` hooks, completions, `deliver` hooks; live_items: completions + `work`
-realm     Host.release      Zig `realm_release` hooks in reverse, then origine_api_realm_release
+process   process_init      at the first attach, registry order (no extension has one yet)
+snapshot  std collection    Host.modules = stdModules of Config.extensions (allocated in Host.create)
+host      Host.create       ext-name check (safe builds); the Rust side is not attached yet
+realm     Host.install      unchanged, except that `native.bind` is bindNamespace
+run       origine_api_poll  `tick` hooks (runtime), `deliver` hooks, `wait` hook when idle; live: sum of `work`
+realm     Host.release      origine_api_realm_release (no Rust hook implemented yet)
 host      Host.destroy      below
 ```
 
-| Item | Method | Notes |
+`turn` (`host.rs:583-603`) becomes `runtime`'s `tick` hook followed by the `deliver` hooks in registry order
+(`channel::service`, then `sub::refill` + `sub::deliver_all`). One difference from today, harmless: the closed
+promises and completions are settled before the deliveries instead of after them; both only queue microtasks,
+which the caller pumps after `origine_api_poll` returns.
+
+`drop_all` (`host.rs:526-559`), the body of `origine_api_detach_isolate`:
+
+```
+a  `state_drop` hooks in reverse registry order: dns, http, tls, fs, io, channel, runtime
+   (runtime last: its pending promises and completions are cleared after the others dropped their values)
+b  core: classes.clear()
+c  `runtime`'s `shutdown`: cancel every loop (each guest's `canceled`), drain at most 2000 turns
+   (`step_draining` + `wait` 5 ms, each guest's `removed`), clear the entries, `pending.clear()`
+d  every other `shutdown` hook in reverse registry order: fs (grants), io (hubs, idle)
+```
+
+Phases a and b release every `Global` and clear `pending` / `completions` **before** the loops are cancelled (c),
+as today; d runs after the drain, as today's last lines do (`host.rs:554-558`). Do not merge them. Today's order inside a (`hubs`, `h2_hubs`, `js_streams`, `closings`, `http`,
+`events`, then `chan_waits`, `port_factory`, `release_owned`) only drops values; the reversed registry order is
+equivalent.
+
+`Host.destroy` (`host.zig:311-374`) keeps its order, with the Rust call and three hooks:
+
+```
+1  isolate.host_deinit   children: terminate, join, destroy; snapshots released     (host.zig:313-320)
+2  origine_api_detach_isolate (when attached)                                       (host.zig:321)
+3  fs.host_deinit        grants, async grants, async requests                       (host.zig:321-331)
+4  core                  scope states, imports, preloads                            (host.zig:332-345)
+5  graph.host_deinit     contexts, orphans, handlers, caches, graphs, code caches   (host.zig:346-370)
+6  core                  glue_unbound, free the Host                               (host.zig:371-372)
+```
+
+The snapshots (`host.zig:319-320`) belong to `host` until stage 7 but are released by `isolate`'s hook, so the
+order stays exactly today's. Write that as a comment in `src/ext/isolate/ext.zig`.
+
+## 9. The manifest and the build
+
+`build/extensions.bzl` (new) replaces `FEATURES` and `if_feature` of `build/bazel/features.bzl:8-29,48-55`
+(`COMPRESSION` stays there):
+
+```python
+"""The optional extensions compiled into origine. A set: the order is the tree's (src/ext/index.zig,
+rust/src/extensions.rs). Keep it a plain literal: build.py reads it."""
+
+EXTENSIONS = ["typescript", "tls", "http", "dns"]   # the default build
+
+KNOWN = {
+    "typescript": {"doc": "oxc TypeScript/JSX transformer (api.transform, REPL type erasure)", "requires": [], "cargo": ["typescript"], "native_deps": []},
+    "tls": {"doc": "TLS (api.tls; rustls on AWS-LC)", "requires": [], "cargo": ["tls"], "native_deps": ["//lib/aws-lc:aws_lc_crypto"]},
+    "http": {"doc": "HTTP/2 client and server (api.http; links nghttp2)", "requires": [], "cargo": ["http"], "native_deps": ["@origine_nghttp2//:nghttp2"]},
+    "dns": {"doc": "DNS resolver (api.dns)", "requires": [], "cargo": ["dns"], "native_deps": []},
+}
+
+def if_ext(name, value):
+    """`value` when `--//build/bazel/settings:<name>` is true, else `[]` (a select)."""
+    if name not in KNOWN:
+        fail("unknown extension: " + name)
+    return select({"//build/bazel/settings:{}_on".format(name): value, "//conditions:default": []})
+```
+
+`requires` lists only **optional** extensions (mandatory ones are always on), so it is empty for all four today;
+the multi-valued check is ready for `quic` (`["tls"]`) in stage 4.
+
+| Consumer | Change |
+| --- | --- |
+| `build/bazel/settings/BUILD.bazel:17-23` | the comprehension iterates `KNOWN`, `build_setting_default = feature in EXTENSIONS`; flag names unchanged. `networking_on` (`:26-29`) stays until step 14 removes its last user |
+| `src/BUILD.bazel:77-86` | `settings` from `KNOWN`; `implies = {name: info["requires"] for name, info in KNOWN.items() if info["requires"]}` (a list) |
+| `build/bazel/zig_options.bzl:34-36,46` | `implies` becomes `attr.string_list_dict()`; the loop fails with `"{label}: `{option}` requires `{required}`"` for each missing one |
+| `src/BUILD.bazel:155-163` | `_NATIVE_DEPS` ends with `[dep for n in KNOWN for dep in if_ext(n, KNOWN[n]["native_deps"])]`, replacing the two hand-written `if_feature` terms |
+| `rust/BUILD.bazel:29-31` | `crate_features = [f for n in KNOWN for f in if_ext(n, KNOWN[n]["cargo"])]` (drops `quic`) |
+| `rust/crates/origine_api/BUILD.bazel` | `if_feature` → `if_ext` (until step 15 deletes the file) |
+| `build/bazel/model.py:56-58` | `load_literal(ROOT / "build/extensions.bzl", "KNOWN")` and `"EXTENSIONS"`; the default feature profile is `frozenset(EXTENSIONS)`; `-F` and `+name` keep their meaning |
+| `build.zig:35-60` | one constant `const optional = [_]struct { name: []const u8, doc: []const u8, requires: []const []const u8 }{ … }` (the four of `KNOWN`); a loop makes the `-D<name>` options, the `config.addOption` lines, the cargo feature string and the requires check. `quic` removed, with `build.zig:81` (`.ssl = quic` → `false`) and `:133-135` (the libssl install). `build.zig` is retired at the Bazel cutover; no mirror file |
+| `check-contracts` | a new check (in `rust/scripts/check-natives.py`, which already reads the repo): the names of `build.zig`'s `optional` equal `KNOWN`'s; the root Cargo `[features]` minus `default` equal the union of `KNOWN[*].cargo`; every `KNOWN` name has a descriptor in `src/ext/index.zig` |
+| `docs/BUILD.md` | the feature list and the `quic` flag |
+
+The `quic` flag is deleted everywhere: `features.bzl:25-28`, `build.zig:39-46,59,81,133-135`,
+`rust/Cargo.toml:72,80`, `rust/BUILD.bazel:29-31`. It gates no Rust code (R decision 6) and returns in stage 4.
+
+Shell flags (`main.zig:67-107`): `netFlag` becomes
+
+```zig
+fn extensionFlag(alloc: std.mem.Allocator, rules: *std.ArrayList(u8), arg: []const u8) !bool {
+    inline for (index.all) |extension| for (extension.flags) |flag| {
+        if (std.mem.startsWith(u8, arg, flag.prefix)) {
+            try flag.apply(alloc, rules, arg[flag.prefix.len..]);
+            return true;
+        }
+    };
+    return false;
+}
+```
+
+and `io` declares `--net-connect=` and `--net-listen=`, whose `apply` is the body of `netFlag` for one kind.
+
+## 10. Steps
+
+Each step: goal, files, what to write, the narrow check, what it deletes. "Inside `origine_api`" means the
+crate still compiles as one; crates are split from step 10 on.
+
+### Step 1. Rust descriptor inside `origine_api`
+
+- **First**: change the constant idents of `#[native]` / `#[class]` to the user's span and add
+  `#[deny(dead_code)]` (section 6). Add a probe `#[native(path = "io.zzProbe", side_effect = "none")] fn
+  zz_probe() {}` to `io.rs`, do not list it, `bazel build //rust/crates/origine_api`. It must fail with
+  `dead_code` on `NATIVE_ZZ_PROBE`. Remove the probe. If it does not fail, apply the fallback of section 6 in
+  this step instead of the lint, and say so in the commit.
+- Create `origine_api/src/ext.rs` (`Extension` with `guest: None` everywhere for now, `Hooks` with `NONE`, `Slot`) as in section 6,
+  with `pub mod ext;` in `lib.rs`.
+- Create `origine_api_macros/src/extension.rs` and export `extension!` from `origine_api_macros/src/lib.rs`
+  (a function-like proc macro); re-export it as `origine_api::extension`.
+- Write one `extension!` per extension, all hooks empty (`hooks: {}`), in the file named here, listing the
+  natives of the files named here (`runtime` gets an empty one, in a new `runtime.rs`, so the registry already has
+  its entry):
+  `channel` in `channel.rs` (natives of `channel.rs`); `io` in `io.rs` (of `io.rs`, `net.rs`, `stream.rs`,
+  `udp.rs`, `sub.rs`, `sockstream.rs`, and the three TLS stream classes of `tls.rs` under
+  `#[cfg(feature = "tls")]`); `fs` in `fs.rs`; `tls` in `tls.rs` (the rest of `tls.rs`); `http` in `http.rs`
+  (of `http.rs`, `h2.rs`, `fields.rs`); `dns` in `dns.rs`. Take the entries from `NATIVES` (`registry.rs:27-182`).
+- `registry.rs`: replace `NATIVES` with `EXTENSIONS` (section 6 order, `crate::<module>::EXTENSION`), the
+  flattened `natives()` and the `install` function; `origine_api_natives_count/get` read `natives()`. Delete
+  the test `every_native_fn_is_registered_once` (`registry.rs:265-298`); keep the other two tests, reading
+  `natives()`.
+- **Check**: `bazel build //rust/crates/origine_api`; then the gate. The set of registered paths must not
+  change: `just check-contracts` runs `rust/scripts/check-natives.py`, which compares the registered natives
+  with the glue's `native.<ns>.<name>` uses in both directions.
+- **Deletes**: the hand list `NATIVES`, the scanning test.
+
+### Step 2. Zig descriptor and index, over the code where it is
+
+- Create `src/ext/ext.zig` (section 4) and `src/ext/index.zig`.
+- Create each `src/ext/<name>/ext.zig` with the field values of section 4. The `build` functions are new
+  functions in those files that call into `src/api/*.zig` exactly as the `switch` arms of `bindCapability` do
+  (copy the arm bodies; the `switch` stays in place until step 6 and is not yet replaced).
+- `src/BUILD.bazel:128`: add `"ext/**/*.zig"` to the `managed` globs and `src/BUILD.bazel:244` (`gen_contracts`)
+  if `src/api` now imports `src/ext`.
+- Nothing calls the new code yet, so force its compilation: `comptime { _ = @import("../ext/index.zig"); }` in
+  `src/api/host.zig`.
+- **Check**: `bazel build //src:managed`.
+
+### Step 3. `Host.modules` from the descriptors
+
+- `host.zig`: `Config.modules` (`:152`) is replaced by `extensions: []const ext.Extension = &index.all`;
+  `Host.create` (`:303-306`) allocates `modules` = core std ++ each extension's `std`, in order, and
+  `destroy` frees it. Keep the field name `Host.modules` (read by `snapshot.zig:96`, `init_loader.zig:55,94`,
+  `init_cache.zig:136`).
+- `init_loader.zig:7,17-18`: `pub const std_modules = ext.stdModules(&index.all);` (same public name, so
+  test code that reads it compiles unchanged).
+- Delete `src/api/std/modules.zig`; each `src/api/std/<x>.zig` keeps its `modules()`, now referenced from a
+  descriptor's `std` or from `ext.core_std`.
+- Tests that passed modules (`src/tests/managed/api.zig:19,28,39,55,2724,2754,3004,3016,3032`,
+  `native_snapshot.zig:32,73`): the fixture parameter `modules: []const Module` becomes
+  `extensions: []const ext.Extension`; callers that passed `&m.Api.std_modules` pass `&m.Api.extensions`
+  (export `index.all` as `extensions` in `src/api.zig:36`); callers that appended a test module pass
+  `&(m.Api.extensions_array ++ [_]ext.Extension{.{ .name = "test", .std = &.{counter_module} }})`.
+- Snapshot key (`init_cache.zig:136-141`): also hash each extension name followed by `0`.
+- **Check**: `bazel test //src:managed_test`. The std module order changes once (core, then extensions in
+  order); a snapshot cached by the previous build is simply not found (the key changes).
+- **Deletes**: `src/api/std/modules.zig`, `Config.modules`.
+
+### Step 4. `needs` → `Namespace.rust_available` / `available`
+
+- Macros: remove the `needs` option (`origine_api_macros/src/native.rs:41-48`, its use in the option parser and
+  the emitted `needs:` field at `:305`; `class.rs:19,24,29,251,277`; the docs at `lib.rs:7-26`).
+- `origine_api/src/native.rs:26-49`: delete `enum Needs` and the field `RawNative::needs`.
+- Every `needs = "…"` attribute: delete it (`rg -n 'needs = ' rust/crates/origine_api/src` lists them).
+- C ABI: remove `needs` from `origine_api_native` and the `ORIGINE_API_NEEDS_*` enum in
+  `include/origine_api.h` and `src/api/api_abi.zig`; `registry.rs` stops writing it; `just gen-contracts`
+  regenerates `abi_gen.rs` and `src/api/api_abi_check.c`.
+- `host.zig:402-436` `installRustNatives`: delete `has_runtime`, `has_async_fs` and the `needs` switch; the
+  caller decides (it already does: `host.zig:843-850`).
+- `docs/contracts.md` surface B: drop `needs`.
+- **Check**: `just check-contracts`, `bazel test //src:managed_test`. A host without `Config.runtime` still has
+  no `io` / `net` / `tls` / `http` / `dns` (the managed capability tests cover it).
+- **Deletes**: `Needs`, `ORIGINE_API_NEEDS_*`.
+
+### Step 5. `HostState` split, the `runtime` module, hooks, `realm_release` (inside `origine_api`)
+
+Biggest step; do it as three commits in this order, each passing the gate.
+
+**5a. `runtime.rs`.** Move into `origine_api/src/runtime.rs` (the future `origine_ext_runtime`):
+- from `host.rs`: `Pending`, `Completion`, `CompletionQueue`, `Task`, `RtState`, `RuntimeEntry`, and the
+  functions listed in section 5 ("What moves into `runtime`"), as methods of a new `RuntimeState` that holds
+  the fields listed there; `HostState` keeps a `pub(crate) runtime: RuntimeState` field for now;
+- from `native.rs`: the promise half (`Hook`, `Wrap`, `Op`, `promise`, `copy_into`'s caller stays, `settle`,
+  `finish`; `native.rs:169-374`); `native.rs` keeps `RawNative`, `SideEffect`, `error_value`, `run_sync`,
+  `host_mut`, `host_ref`, `ScopeKey`, `scope_key`;
+- from `sys.rs`: `wait_readable` and the wake channel (`WakeRx`), which only the runtime uses.
+- Macros: add the attribute `promise` to `origine_api_macros` (new file `promise.rs`, section 5 "Async
+  natives"), re-exported as `origine_api::runtime::promise`; delete the `promise` option of `#[native]` and of
+  `#[class]` members (`native.rs` option parsing and `call_body`'s promise branch, `class.rs` member options).
+- Every `#[native(..., promise)]` becomes `#[runtime::promise]` above `#[native(...)]` (`rg -n 'promise\)' rust/crates/origine_api/src`
+  lists them); every `#[method(promise)]` / `#[static_method(promise)]` likewise.
+- Every `crate::host::{Pending, Completion, …}` and `crate::native::{Op, promise, finish}` import is repointed.
+- **Check**: `bazel build //rust/crates/origine_api`, `bazel test //src:managed_test`. Pure move, no behaviour.
+
+**5b. Slots and hooks.**
+- Write `HostState { core, slots }`, `Core`, `Slot`, `ext`, `ext_mut`, `ext2_mut` (section 5) in `host.rs`;
+  `RuntimeState` moves into the `runtime` slot; the other fields go to `IoState`, `FsState`, `HttpState`,
+  `ChannelState` in `io.rs`, `fs.rs`, `http.rs`, `channel.rs` (section 5 table).
+- Write `RuntimeGuest`, `Guest`, `Listening` in `runtime.rs`; `IoGuest`, `FsGuest`, `HttpGuest` in `io.rs`,
+  `fs.rs`, `http.rs`, with `pub static GUEST`; list them as `guest:` in their `extension!`.
+- Implement the hooks of section 6 and list them in each `extension!`.
+- `poll` becomes core's walk over `tick`, `deliver`, `wait`, `work` (section 6); `turn`'s body becomes
+  `runtime`'s `tick`; `drop_all` follows section 8. `RuntimeEntry.held` becomes `Vec<Box<dyn Any>>`;
+  `GrantRecord` moves to `fs.rs`.
+- `lib.rs:145-177` `origine_api_configure` calls each `configure` hook with `cfg` (the ceiling part,
+  `lib.rs:149-153`, is `runtime`'s). Delete `HostState::configure`.
+- Every `host.<field>` of a moved field is rewritten through `ext_mut` / `ext2_mut`;
+  `rg -n 'host\.(hubs|next_hub|closings|events|refill|idle|js_streams|http|h2_hubs|next_h2_hub|chan_waits|identity|port_factory|grants|net|fs|pending|runtimes|timers|completions)\b' rust/crates/origine_api/src`
+  finds nothing afterwards.
+- **Check**: `bazel build //rust/crates/origine_api`, then `bazel test //src:managed_test` (its net, http,
+  channel, fs and disposal tests exercise these paths). `rg -n 'cfg\(feature' rust/crates/origine_api/src/host.rs`
+  finds nothing.
+
+**5c. C entry points.**
+- Add `origine_api_realm_release` and `origine_api_ext_count/get` (section 6) to `lib.rs`, the header and
+  `api_abi.zig`; `just gen-contracts`.
+- `host.zig:556` `release`: after the Zig work, `if (self.rust_isolate) |isolate| origine_api_realm_release(isolate.handle, @intFromPtr(state))` for each state it released.
+- `Host.create`: under `std.debug.runtime_safety`, check that the names of `index.all` entries with `rust = true`
+  equal the names `origine_api_ext_get` reports, in order; `error.BadNativeRegistry` otherwise.
+- **Check**: `just check-contracts`, `bazel test //src:managed_test`.
+- **Deletes**: every `#[cfg(feature)]` of `host.rs`, `HostState::configure`.
+
+### Step 6. Generic bind and teardown, shell flags
+
+- `host.zig:734-856` `bindCapability` → `bindNamespace(state: *ScopeState, call: *binding.Call, name: []const u8, native: v8.Object) !v8.Value`:
+  1. `name` not in `index.known` → `error.InvalidInput`.
+  2. `ext.find(host.extensions, name)` null (not compiled), or the extension's `available` false →
+     `error.PermissionDenied`. (`channel`, the one `bindable = false` namespace, is not in `known`, so step 1
+     already answers `InvalidInput` for it, as today.)
+  3. If `build != null`: `const part = try ns.build(env, call, state);` then for each own key of `part`, if
+     `native` has no such key, `binding.set(env, native, key, value)`.
+  4. If `rust != null` and (`rust_available` null or true): `host.ensureRust(env)` then
+     `host.installRustNatives(env, native, state, ns.rust.?)`.
+  5. Return `undefined`.
+- `attachChannels` (`host.zig:448-452`) installs `"channel"` exactly as today (it does not go through
+  `bindNamespace`).
+- `Host.destroy` (`host.zig:311-374`): section 8, calling `isolate`, `fs`, `graph` `host_deinit` (the moved
+  bodies) in that order around the core parts.
+- `main.zig:67-107`: section 9 (`extensionFlag`); `io`'s two flags.
+- Delete the arms that moved, `tls_enabled`, `http_enabled`, `dns_enabled` (`host.zig:60-65`).
+- **Check**: `bazel test //src:managed_test`; `rg -n 'switch \(module\)' src/api/host.zig` finds nothing;
+  `bazel-bin/src/origine --net-connect=127.0.0.1@80 examples/...` starts as before (any example that uses the network).
+- **Deletes**: `bindCapability`'s `switch`, `netFlag`, the three `*_enabled` constants.
+
+### Step 7. Manifest, Bazel side; the `quic` flag
+
+- Create `build/extensions.bzl` (section 9). Edit `features.bzl` (keep `COMPRESSION`; remove `FEATURES`,
+  `if_feature` keeps only the `COMPRESSION` and `networking` names), `settings/BUILD.bazel`,
+  `src/BUILD.bazel`, `zig_options.bzl`, `rust/BUILD.bazel`, `origine_api/BUILD.bazel`, `model.py`, `docs/BUILD.md`.
+- **Check**: `just show` lists `typescript`, `tls`, `http`, `dns` (no `quic`);
+  `bazel build //src:origine --//build/bazel/settings:tls=false --//build/bazel/settings:http=false --//build/bazel/settings:dns=false`
+  links.
+- **Deletes**: `FEATURES`, the `quic` flag.
+
+### Step 8. `build.zig` table and the manifest checks
+
+- `build.zig:35-60`: section 9's `optional` table and loop; `quic` removed (`:81`, `:133-135`).
+- `rust/scripts/check-natives.py`: the three name checks of section 9 (`check-contracts`).
+- **Check**: `zig build test-io -Dtypescript=false` (what `check-contracts` builds with `build.zig`), then
+  `just check-contracts`.
+- **Deletes**: the per-feature lines of `build.zig`.
+
+### Step 9. Zig sources into their extension directories
+
+One extension per commit, pure moves (`git mv`), then the imports fixed:
+
+| From | To |
+| --- | --- |
+| `src/api/{env,threading}.zig` | `src/ext/host/` |
+| `src/api/{graph,context}.zig`, `src/api/std/graph.zig`, `src/js/std/graph*` | `src/ext/graph/` (`std/` subdir for the JS) |
+| `src/api/std/transformer/`, `src/js/std/transformer/` | `src/ext/typescript/` |
+| `src/api/{isolate,thread_isolate}.zig` | `src/ext/isolate/` |
+| `src/api/fs.zig`, `src/api/std/{fs,io}.zig`, `src/js/std/{fs,io}.js` | `src/ext/fs/` |
+| `src/api/std/net.zig`, `src/js/std/net.js` | `src/ext/io/` |
+| `src/api/std/dns.zig`, `src/js/std/dns/` | `src/ext/dns/` |
+
+`src/api/snapshot.zig` stays: its natives are under `host` today (`host.zig:751-759`) and stage 7 moves them.
+
+- `src/BUILD.bazel:128-129`: add `"ext/**/*.js"` to `extra_srcs`; `build.zig` module roots, if a module named
+  one of these files.
+- **Check** per commit: `bazel build //src:managed`; at the end `bazel test //src:managed_test`.
+
+### Step 10. Support crate
+
+- `git mv` into `rust/crates/origine_ext/src/`: `native.rs`, `class.rs`, `gc.rs`, `decode.rs`, `encode.rs`,
+  `pinned.rs`, `sys.rs`, `abi_gen.rs`, `ext.rs`, `host.rs` (only `HostState`, `Core`, `Slot` are left in it after
+  step 5) and `registry.rs` (flattening and `install` to `origine_ext/src/registry.rs`, the `EXTENSIONS`
+  list stays); move `include/`. `origine_ext/src/lib.rs` has `extern crate self as origine_ext;` (as
+  `origine_api/src/lib.rs:17` does).
+- Macros (`native.rs:216-316`, `class.rs:205-278`, `derive.rs:64-101`, `extension.rs`): emit `::origine_ext::…`,
+  except the `promise` attribute's expansion, which names `::origine_api::runtime::promise` until step 13.
+- `origine_api` depends on `origine_ext` and `pub use origine_ext::*;` so its own modules compile unchanged.
+- Cargo, Bazel, `opt.bzl`, `rust_dependencies.bzl` (section 7).
+- **Check**: `bazel build //rust/crates/origine_api //rust/crates/origine_ext`.
+- **Deletes**: nothing; `origine_api` still holds every feature.
+
+### Step 11. Cut E3 and E4 inside `origine_api`
+
+- E3: `ReadInto`, `AllocRead` (`fs.rs:367-420`) move to `origine_ext::pinned`; `stream.rs:18`, `tls.rs:25`
+  import them from there.
+- E4: the three TLS stream classes (`tls.rs:364-551`) move into `stream.rs` (or a new `tls_stream.rs` in the io
+  file group) under `#[cfg(feature = "tls")]`; they leave `tls`'s `extension!` list and join `io`'s under the
+  same `cfg`. Their `path`s stay `tls.*`.
+- **Check**: `bazel build //rust/crates/origine_api`; `rg -n 'struct (TlsStreamUnshaped|PullTlsStream|EventTlsStream)' rust/crates/origine_api/src/tls.rs` finds nothing.
+
+### Step 12. Registry and C entry points to the root crate
+
+- `rust/src/extensions.rs`: the `EXTENSIONS` list (section 6, still `origine_api::<module>::EXTENSION` paths).
+- `rust/src/api.rs`: the C entry points of `origine_api/src/lib.rs:76-245` (attach, detach, configure,
+  net_rules_check, poll, has_work, pollable, wake, realm_release, ext_count, ext_get); `natives_count/get` stay
+  in `origine_ext::registry`. `attach` calls `origine_ext::registry::install(extensions::EXTENSIONS)`.
+- `rust/src/lib.rs`: `mod extensions; mod api;`.
+- **Check**: `just check-contracts` (it checks the exported symbols, `rust/scripts/check-exports.py`).
+
+### Step 13. Peel `origine_ext_runtime`, then `origine_ext_channel`
+
+Two commits.
+- `runtime`: `git mv runtime.rs` into `rust/crates/ext/runtime/src/lib.rs` (plus the `extension!`); it depends on
+  `origine_ext`, `origine_io`, `origine_api_core`. `origine_api` depends on it and `pub use`s it. Move the
+  `promise` attribute from `origine_api_macros` into the new proc-macro crate `origine_ext_runtime_macros`
+  (`rust/crates/ext/runtime/macros/`, with its `Cargo.toml` `[lib] proc-macro = true` and a `rust_proc_macro`
+  target); its expansion names `::origine_ext_runtime::promise`; `rust/src/extensions.rs` names
+  `origine_ext_runtime::EXTENSION` first. **Check**: `bazel build //rust/crates/ext/runtime //rust:origine_native`;
+  `rg -n 'origine_io' rust/crates/origine_ext/Cargo.toml` finds nothing (core no longer knows the loops).
+- `channel`: `git mv channel.rs message.rs` into `rust/crates/ext/channel/src/`, `lib.rs` with the `extension!`;
+  it depends on `origine_ext` and `origine_ext_runtime`; the root depends on it; `rust/src/extensions.rs` names
+  `origine_ext_channel::EXTENSION`. **Check**: `bazel build //rust/crates/ext/channel //rust:origine_native`.
+
+### Step 14. Peel `origine_ext_dns`, then `origine_ext_http`, then `origine_ext_tls`
+
+One commit each, in that order (each is a leaf when it is peeled). Until step 15 each depends on
+`origine_api` for the io items. Root features become `dep:` and weak features (section 7). After `tls`:
+delete `origine_api`'s `[features]` and `crate_features`, and the `networking` group
+(`settings/BUILD.bazel:26-29`, `features.bzl:50`, `origine_api/BUILD.bazel:23`).
+
+- **Check** per commit: `bazel build //rust:origine_native`; after `tls`:
+  `bazel build //src:origine --//build/bazel/settings:tls=false` compiles no `origine_tls`
+  (`bazel query 'deps(//src:origine)' | rg origine_tls` empty).
+
+### Step 15. Peel `origine_ext_fs`; rename the rest to `origine_ext_io`
+
+- Peel `fs` (it depends on `origine_ext` and `origine_ext_runtime`, not on `io`, K2). Then `git mv rust/crates/origine_api rust/crates/ext/io`,
+  package `origine_ext_io`, and repoint every `origine_api` dependency.
+- **Check**: `rg -n 'origine_api\b' rust build src --glob '!*.h'` finds only the C prefix `origine_api_` and the
+  crates `origine_api_core`, `origine_api_fs`, `origine_api_macros`.
+- **Deletes**: the crate `origine_api`.
+
+### Step 16. Contracts and docs
+
+`docs/contracts.md` B and C, `rust/scripts/check-natives.py:22` (source roots: `rust/crates/origine_ext/src`
+and `rust/crates/ext/*/src`; the unlisted-native fallback, if step 1 needed it, covers them), `build/bazel/contracts/BUILD.bazel:27,42,108,125,145`, `justfile:67`,
+`rust/docs/README.md`, `just bazel-sync-rust-deps`. **Check**: `just check-contracts`, `just check-rust`.
+
+## 11. Order and what can run at the same time
+
+```
+1 ──► 4 ──► 5 ──► 10 ──► 11 ──► 12 ──► 13 ──► 14 ──► 15 ──► 16
+2 ──► 3 ──┘     └► 6 ──► 9
+7, 8: any time after 2 (build files only)
+```
+
+- 1 ∥ 2: disjoint files (Rust macros and `origine_api` vs new `src/ext/`).
+- 3 waits for 2; 4 waits for 1 and 3 (both touch `host.zig` and the C ABI); 5 waits for 4; 6 waits for 5
+  (`host.zig` again).
+- 7 ∥ 8 ∥ the chain 3 to 6: they touch only build files, except that 7 edits `src/BUILD.bazel:77-86,155-163`
+  while 2 and 9 edit `:128-129,244`: different lines, merge in order.
+- 9 ∥ 10 to 15: Zig files vs Rust crates. Both touch `src/BUILD.bazel` / `rust/` build files only in their own
+  lines.
+- 10 to 15 are a chain (each moves files the next one reads).
+
+## 12. Settled by reading, and what only a build settles
+
+| Item (R 4.1) | Result |
+| --- | --- |
+| Nothing outside `host.rs` relies on `pending` surviving until the runtimes drain | **Settled.** The only readers outside `host.rs` are `native::settle` (`native.rs:341-342`), which returns when the entry is gone ("the runtime was closed meanwhile"), and `channel.rs:154`, which takes a `Pending` it already owns. No JS runs during the drain: `drop_all` drops what `step_draining` returns. Phases a/b before c are safe as written. |
+| The `pub(crate)` items E9 must open | **Listed** by a scan of `crate::<module>::<item>` paths across the new crate boundaries (the compiler confirms in steps 10 to 15): `dns` → `io`: `Io`, `net::{SEND_FLAGS, Socket, new_datagram, new_stream, sockaddr_bytes}`, `sockstream::SocketTransport`; `dns` → `tls`: `RootPki`, `tls_error_of`; `http` → `io`: `io::{Closable, Io, IoCore}`, `sockstream::{StreamArg, Under}`, `stream::resolved`; `tls` → `io`: `conn::{Conn, Front, Kind}`, `io::Io`, `net::{SockAddr, Socket}`, `sockstream::{JsStreamError, StreamArg, Under}`, `stream::{ShapeOptions, Side}`; every crate → `origine_ext`: `HostState`, `Core`, `Slot`, `host_mut`, `ScopeKey`; every async crate → `origine_ext_runtime`: `Completion`, `CompletionQueue`, `Task`, `Pending`, `Op`, `promise`, `finish`, `RuntimeState`. Make each `pub` with `#[doc(hidden)]`. |
+| `dead_code` fires on a macro-emitted constant | **Build only**, step 1. The span change of section 6 is what makes it likely; the fallback is fixed. |
+| A build with every optional extension off links and starts | **Build only**, step 7 (`tls`, `http`, `dns` off) and step 14. |
+| A lazy data property stays a data property under freeze | Not stage 0 (stage 2, task L2). |
+
+## 13. Questions for the owner
+
+| # | Question | Recommendation |
 | --- | --- | --- |
-| `bindNamespace(state, call, name, native)` | Replaces `bindCapability` (`host.zig:734-856`). `name` is the capability the glue asks for (a glue key in stage 0; from stage 1 the glue asks for the keys that have not migrated and L2 builds the others by path). Find the extension that owns it. Not compiled, or `available` false -> `error.PermissionDenied`, as today (`host.zig:820,845-848`). Else, for each namespace of that extension whose own `available` holds: call `build` and `binding.set` each key of the result on `native`; if `rust != null`, `ensureRust` then `installRustNatives(env, native, state, rust)`. | The bodies of the `switch` become the `build` functions of `host`, `fs`, `graph`, `isolate`. Keep the "graph and context share one object, install once" rule (`host.zig:809-816`). The glue (`src/js/glue/`), its `Module` enum, `needs`, `late`, `rustNamespaces` are **not** touched. |
-| `installRustNatives` | As today (`host.zig:402-436`) without the `needs` switch. | |
-| `ensureRust`, `attachChannels` | Stay (`host.zig:439-452`): the Rust side is attached on first need, and `channel` is installed by `native.threading.attach`. | Attaching in `Host.create` is impossible (no isolate yet) and is stage 2's change. |
-| `Host.modules` | `Config.modules` is replaced by `Config.extensions` (default `&index.all` as a slice); `Host.modules` is computed from it. Tests that injected modules (`src/tests/managed/api.zig:55`, `native_snapshot.zig:73`) pass a test extension whose `std` holds them. | The module order changes once (core, then extensions in order, instead of `std/modules.zig:7-17`). Nothing depends on the old order across builds. |
-| Snapshot key | `engineKey` (`init_cache.zig:122-145`) also hashes the names of the host's extensions. | The compiled set is already covered by the executable's identity. |
-| What an extension may put in a snapshot | Its std modules and their natives. `host_init` creates no V8 handle. | External references keep coming from `host.modules` in order (`host.zig:626-641`). |
-| Shell flags | `main.zig`'s `netFlag` (`:86-107`) becomes a loop over the `flags` of the enabled extensions; `io` declares `--net-connect=` and `--net-listen=` with today's rule text. | An argument that matches no flag starts the init path, as today. |
+| Q1 | Core stays sync-only and async is the `runtime` extension (K1). | **Decided by the owner, 2026-12-06.** |
+| Q2 | `channel` before `io` in the canonical order (K3). | **Decided by the owner, 2026-12-06: yes.** |
 
-Teardown, `Host.destroy` (`host.zig:311-375`). Keep today's order; express it through the hooks:
+No open question remains in this file.
 
-```
-1  isolate.host_deinit      children: terminate, join, destroy; snapshots released          (host.zig:313-320)
-2  origine_api_detach_isolate -> drop_all:
-     a  `state_drop` hooks in reverse registry order: channel, dns, http, tls, fs, io
-     b  core: pending, classes, completions
-     c  `shutdown` hooks in reverse: io cancels every runtime and drains (at most 2000 turns, as today)
-     d  core: pending again
-3  fs.host_deinit           grants, async grants, async requests                            (host.zig:322-332)
-4  core                     scope states (module states in reverse creation), imports, preloads
-5  graph.host_deinit        contexts, orphans, handlers, caches, graphs, code caches         (host.zig:348-372)
-6  host.host_deinit         nothing today
-```
+## 14. What stage 0 deletes, and what it leaves
 
-Phases a to d reproduce `host.rs:526-555`, which releases every `Global` and clears `pending` and `completions`
-**before** it cancels and drains the runtimes. Do not merge them into one pass.
-
-## 9. Steps
-
-Each row is one commit. "Check" is what must hold besides the three commands at the top.
-
-| # | Step | Files | Check |
-| --- | --- | --- | --- |
-| 1 | Rust descriptor in place, inside `origine_api`. Add `ext.rs` and the `extension!` macro; one `EXTENSION` per extension (`fs`; `io` over `io.rs`+`net.rs`+`stream.rs`+`udp.rs`+`conn.rs`+`sub.rs`+`sockstream.rs`; `tls`; `http` over `http.rs`+`h2.rs`+`fields.rs`; `dns`; `channel`); `NATIVES` becomes the flattening of a local `EXTENSIONS`; `#[deny(dead_code)]` on the generated constants; delete the scanning test `every_native_fn_is_registered_once`. | `origine_api/src/{ext.rs, registry.rs, *.rs}`, `origine_api_macros/src/{lib.rs, native.rs, class.rs, extension.rs}` | Verify the unlisted-native check (section 4) before anything else. `origine_api_natives_get` returns the same set of paths as before. |
-| 2 | Zig descriptor type and index over the code where it is. | new `src/ext/ext.zig`, `src/ext/index.zig`, `src/ext/<name>/ext.zig` (each imports the existing files in `src/api/`) | additive: nothing uses them yet |
-| 3 | `Host.modules` from the descriptors; delete `src/api/std/modules.zig`. `Config.modules` stays one more step as an override. | `src/api/host.zig:152,305`, `src/api/init_loader.zig:17`, `src/api/std/*.zig` | every `origine:@std/*` import of the examples and tests still resolves |
-| 4 | `needs` -> `Namespace.available`. | `origine_api_macros/src/{native.rs, class.rs}`, `origine_api/src/native.rs`, every `needs = "…"` attribute, `include/origine_api.h`, `src/api/api_abi.zig`, `src/api/host.zig:402-436`, generated `abi_gen.rs` and `api_abi_check.c`, `docs/contracts.md` B | a host without `Config.runtime` still has no `io`/`net`/`tls`/`http`/`dns`; a host without async fs has no `fsAsync` |
-| 5 | Rust slots and hooks (E1, E7): feature fields of `HostState` into slot states; `turn`, `poll`, `live_items`, `drop_all`, `configure` loop over hooks; add `origine_api_ext_count/get` and `origine_api_realm_release`. | `origine_api/src/{host.rs, lib.rs, http.rs, h2.rs, sockstream.rs, channel.rs, sub.rs, io.rs, fs.rs}`, header, `src/api/api_abi.zig`, `src/api/host.zig:551` | no `#[cfg(feature)]` left in `host.rs`; the managed net, http and channel tests pass |
-| 6 | Generic bind and teardown: `bindCapability` -> `bindNamespace`; `Host.destroy` through `host_deinit`; `netFlag` -> `flags`. | `src/api/host.zig:311-375,734-856`, `src/main.zig:67-107`, the `build` functions in `src/ext/{host,fs,graph,isolate}/` | `src/api/host.zig` names no feature in a `switch` |
-| 7 | Manifest (section 7, Bazel side); delete the `quic` flag. | `build/extensions.bzl`, `build/bazel/features.bzl`, `settings/BUILD.bazel`, `src/BUILD.bazel`, `rust/BUILD.bazel`, `origine_api/BUILD.bazel`, `zig_options.bzl`, `model.py`, `build.py`, `docs/BUILD.md` | `just show` lists the same features minus `quic`; a build with `-F typescript` (no tls/http/dns) links |
-| 8 | `build.zig` table and the two contract checks. | `build.zig`, `build/bazel/contracts/` or `rust/scripts/` | `zig build test-io -Dtypescript=false` (what `check-contracts` runs) |
-| 9 | Move the Zig sources into their extension directories, one extension per commit; `Config.modules` -> `Config.extensions`; snapshot key. `src/api/{env,threading}.zig` -> `src/ext/host/`; `{graph,context}.zig` and `src/js/std/graph*` -> `src/ext/graph/`; `{isolate,thread_isolate}.zig` -> `src/ext/isolate/`; `fs.zig`, `src/js/std/{fs,io}.js` -> `src/ext/fs/`; `src/js/std/net.js` -> `src/ext/io/std/`; `src/js/std/dns/` -> `src/ext/dns/std/`; `src/api/std/transformer/` and `src/js/std/transformer/` -> `src/ext/typescript/`. `snapshot.zig` stays where it is: its natives are under `host` today (`host.zig:751-759`) and stage 7 moves them. | `src/BUILD.bazel:128-129` globs (`ext/**/*.zig`, `ext/**/*.js`), `build.zig` module roots, `src/tests/managed/{api,native_snapshot}.zig` | pure moves |
-| 10 | Support crate: move the shared files to `rust/crates/origine_ext/`; macros emit `::origine_ext::`; `origine_api` depends on it and re-exports it. | `rust/crates/origine_ext/`, `origine_api_macros/src/*.rs`, `rust/Cargo.toml`, `opt.bzl`, `model.py` | `origine_api` still holds every feature |
-| 11 | Cut E2, E3, E4 inside `origine_api`. | `origine_api/src/{host.rs, fs.rs, stream.rs, tls.rs, sockstream.rs, net.rs}`, `origine_ext/src/pinned.rs` | `tls.rs` no longer defines a stream class; the paths `tls.TlsStreamUnshaped`, `tls.PullTlsStream`, `tls.EventTlsStream` are unchanged |
-| 12 | Registry and C entry points to the root crate. | `rust/src/{lib.rs, extensions.rs, api.rs}`, `origine_api/src/{lib.rs, registry.rs}` | exported symbols unchanged (`just check-contracts`) |
-| 13 | Peel `origine_ext_channel`. | `rust/crates/ext/channel/`, root `Cargo.toml` and `BUILD.bazel` | |
-| 14 | Peel `origine_ext_dns`, then `origine_ext_http`, then `origine_ext_tls`, one commit each. Until step 15 each depends on `origine_api` for the io items. Root features become `dep:` and weak features; delete `origine_api`'s feature list and the `networking` group. | `rust/crates/ext/{dns,http,tls}/`, `rust/Cargo.toml:71-80`, `origine_api/{Cargo.toml, BUILD.bazel}`, `settings/BUILD.bazel:26-29`, `features.bzl:50` | a build without `tls` compiles no `origine_tls`; without `http` no `origine_h2` and no nghttp2 |
-| 15 | Peel `origine_ext_fs`; then rename what is left of `origine_api` to `origine_ext_io` (`git mv rust/crates/origine_api rust/crates/ext/io`) and repoint the leaves. | `rust/crates/ext/{fs,io}/`, every `Cargo.toml` and `BUILD.bazel` that named `origine_api` | `rg origine_api rust build src --glob '!*.h'` finds only the C symbol prefix `origine_api_` and the crates `origine_api_core`, `origine_api_fs`, `origine_api_macros` |
-| 16 | Contracts and docs. | `docs/contracts.md` B and C, `rust/scripts/check-natives.py`, `build/bazel/contracts/BUILD.bazel`, `rust/docs/README.md`, `just bazel-sync-rust-deps` | `just check-contracts` |
-
-## 10. What stage 0 deletes, and what it leaves
-
-Deleted: `FEATURES` and `if_feature`; the per-feature lines of `build.zig`; the `quic` flag; the crate
-`origine_api` with its feature list and every `#[cfg(feature)]` of its `lib.rs`, `registry.rs`, `host.rs`; the
-hand-kept `NATIVES` list and its scanning test; `needs` and `enum Needs`; the `switch` of `bindCapability`;
-`src/api/std/modules.zig`; `Config.modules`; `netFlag`; the `networking` group.
+Deleted: `FEATURES` and `if_feature` (but `COMPRESSION`); the per-feature lines of `build.zig`; the `quic` flag;
+the crate `origine_api` with its feature list and every `#[cfg(feature)]` of its `lib.rs`, `registry.rs`,
+`host.rs`; the hand-kept `NATIVES` list and its scanning test; `needs` and `enum Needs`; the `switch` of
+`bindCapability`; `src/api/std/modules.zig`; `Config.modules`; `netFlag`; the three `*_enabled` constants; the
+`networking` group.
 
 Left for later stages, do not touch:
 
 | Left | Stage |
 | --- | --- |
-| The JS glue (`src/js/glue/`), `glue.zig`, `native.bind`, the snapshot's API bundle | 2 (native `api` builder) to 6 (deleted) |
-| `ensureRust`, `attachChannels` | 2 |
+| The JS glue (`src/js/glue/`), `glue.zig`, `native.bind`, the snapshot's API bundle | 2 (native `api` builder) to 6 |
+| `ensureRust`, `attachChannels` | 2 (task L1b) |
 | `Config.fs`, `Config.net`, `Config.runtime`, `Config.isolates`, `origine_api_cfg` | 2 and 3 (`Config.ceiling.<name>`) |
 | Errno errors, `PermissionDenied` for "not compiled" | 1 |
-| The `tls` feature of `origine_ext_io` and the TLS stream classes there | 2 (`stream::KIND`) |
+| The `tls` feature of `origine_ext_io` and the TLS stream classes there | 2 (`stream::KIND`, task L8) |
 | The `tls` feature of `origine_ext_dns` | 5 (`dns::TRANSPORT`) |
-| `kinds`, `ZigHandle`, `errors`, `abi`, the generator | 1 and 2 |
-| The split of `io` into `loop` / `stream` / `net` and of `http` into `h2` / `http` | 2, 4, 5 |
-
-## 11. Not verified by the research
-
-Nothing here was compiled. Check these first, in the step named:
-
-| What | Step |
-| --- | --- |
-| `dead_code` fires on a constant emitted by the proc macro | 1 |
-| Nothing outside `host.rs` relies on `pending` surviving until the runtimes have drained | 5 |
-| The set of `pub(crate)` items E9 opens (let the compiler tell) | 10 to 15 |
-| A build with every optional extension off links and starts | 7 and 14 |
+| `kinds`, `errors`, `abi`, `path`, `known.functions` | 1 and 2 |
+| The split of `io` into `loop` / `stream` / `net`, of `http` into `h2` / `http` | 2, 4 |

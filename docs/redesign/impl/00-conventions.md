@@ -7,7 +7,7 @@ stage 0 ([01-extensions.md](01-extensions.md)) but keeps its content unless a ro
 
 | Topic | Decided |
 | --- | --- |
-| Rust | Keep `#[native(path = "ns.fn", side_effect = …)]` (`rust/crates/origine_api_macros/src/native.rs`). The `needs` argument moves from the native to its namespace (`Namespace.available(host)` in the extension descriptor, stage 0; see [01-extensions.md](01-extensions.md)). The `promise` form stays for async functions. The path is the function's `Op` name; the macro passes it to the error path so no function names itself. |
+| Rust | Keep `#[native(path = "ns.fn", side_effect = …)]` (`rust/crates/origine_api_macros/src/native.rs`). The `needs` argument moves from the native to its namespace (`Namespace.available(host)` in the extension descriptor, stage 0; see [01-extensions.md](01-extensions.md)). `#[native]` is sync-only: an async function is written `#[runtime::promise]` **above** `#[native(...)]` (the `promise` option and `#[method(promise)]` are gone; [01-extensions.md](01-extensions.md) §5 "Async natives"). The path is the function's `Op` name; the macro passes it to the error path so no function names itself. |
 | Zig | Keep typed functions wrapped by `binding.func` in a `binding.object` table (`src/api/binding.zig`). The first parameter is the extension's state (`*State`), not `*ScopeState`. |
 | Names | The JS name is the camelCase of the Rust/Zig name (`roots_from_pem` is `rootsFromPem`); the macro already does this. |
 | Table entry | Every function is listed in its extension's `api` table. The `extension!` macro fails to compile if a `#[native]` of the crate is not listed (replace the source-scanning test in `registry.rs` with this). |
@@ -52,7 +52,7 @@ pub enum Context { None, Cert(CertReason), Alert(u8), Protocol { protocol: Proto
 | Topic | Decided |
 | --- | --- |
 | `Kind` | One Rust enum, generated from the single Zig enum that replaces `IoErrno` + `HostErrno` in `src/api/errno_codes.zig` (same generator, `src/gen_contracts.zig`; contracts surface D). Its numeric values are private to Zig and Rust. The JS value is the variant's name. |
-| `op` | Not in `Failure`. The `#[native]` wrapper adds the function's path when it turns a `Failure` into a JS value; a promise's `Pending` stores the path at creation (`host.rs` `Pending::new` gets one more field). |
+| `op` | Not in `Failure`. The `#[native]` wrapper adds the function's path when it turns a `Failure` into a JS value; a promise's `Pending` stores the path at creation (`Pending::new` in `origine_ext_runtime` gets one more field). |
 | The class | **Native, one per realm, made by core** (decided 2026-11-14, research Q13). A `FunctionTemplate` named `OrigineError` per isolate (cached), whose constructor throws `TypeError` when called from JS. At bind, core instantiates the function for the realm, sets `Object.setPrototypeOf(OrigineError.prototype, Error.prototype)` once, installs `message` as a native accessor on the prototype (it calls the generated `format`, see 02-core), freezes the class and the prototype, and keeps both in the realm slot. No std module has to be loaded for a native to fail, and nothing is forced into a snapshot. `origine:@std/errors` re-exports this class, delivered as a value on its `import.meta.native` object. The class is made in the snapshot-building realm too and recovered after restore, so there is one per realm (02-core, "realm hook"). |
 | Building the JS value | `error_value` in `native.rs`: build the instance with the class template's `InstanceTemplate()->NewInstance(context)` (its prototype is the realm's `OrigineError.prototype`; one map for every error), then set own properties `kind`, `op`, `subject`, `os`, `context` in that order, all always present (`undefined` when unset). No message string is stored and no stack is captured. With `Config.errors.stacks` on, call `Error.captureStackTrace(error)` after. Never `SetPrototype` per error. |
 | `context` value | `undefined` for `Context::None`; otherwise a frozen plain object with the keys of `ErrorContext` in `types/std/errors.d.ts` (`{ reason }`, `{ alert }`, `{ protocol, code }`, `{ rcode }`, `{ ops, refs, subscriptions, failed }`). |
@@ -64,10 +64,12 @@ pub enum Context { None, Cert(CertReason), Alert(u8), Protocol { protocol: Proto
 
 ## 4. Asynchronous functions
 
-Reuse the promise machinery as it is: `Op`, `promise`, `Pending`, `HostState::start`, `finish`
-(`native.rs`, `host.rs`). An async native returns `Op::new(loop_id, future)`; the wrapper makes the promise,
-parks the `Pending`, spawns the future on the loop's `origine_io::rt::Runtime`, and `turn` settles it on the
-isolate thread.
+Reuse the promise machinery of the `runtime` extension (`origine_ext_runtime`, [01-extensions.md](01-extensions.md)
+§5): `Op`, `promise`, `Pending`, `start`, `finish`. An async native is `#[runtime::promise]` above
+`#[native(...)]` and returns `Op::new(loop_id, future)`; `#[runtime::promise]` renames the fn to
+`<name>__future` and emits the sync native that makes the promise, parks the `Pending`, spawns the future on
+the loop's `origine_io::rt::Runtime`; `runtime`'s `tick` hook settles it on the isolate thread. Core and
+`#[native]` know nothing of async.
 
 | Topic | Decided |
 | --- | --- |

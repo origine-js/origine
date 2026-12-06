@@ -42,3 +42,4 @@ test_suite(
 
 # Read by //build/bazel/pgo:meta_test and :profile_test.
 exports_files(["MODULE.bazel", ".bazelrc"], visibility = ["//build/bazel/pgo:__pkg__"])
+exports_files(["build.zig"])

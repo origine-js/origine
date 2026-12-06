@@ -1,1 +1,2 @@
 # The package of build/extensions.bzl, loaded as //build:extensions.bzl.
+exports_files(["extensions.bzl"])

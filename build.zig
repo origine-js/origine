@@ -4,6 +4,21 @@ const rust_build = @import("build/rust.zig");
 
 /// Borrows b and its configuration through build teardown; creates build-owned
 /// dependency modules, cached artifacts and install/run/test steps. Retains no runtime state.
+/// The optional extensions: `KNOWN` of build/extensions.bzl, by name, in the same order (`check-contracts` compares).
+const optional = [_]struct { name: []const u8, doc: []const u8, requires: []const []const u8 }{
+    .{ .name = "typescript", .doc = "oxc TypeScript/JSX transformer (api.transform, REPL type erasure)", .requires = &.{} },
+    .{ .name = "tls", .doc = "TLS (api.tls; rustls on AWS-LC)", .requires = &.{} },
+    .{ .name = "http", .doc = "HTTP/2 client and server (api.http; links nghttp2)", .requires = &.{} },
+    .{ .name = "dns", .doc = "DNS resolver (api.dns)", .requires = &.{} },
+};
+
+fn optionalIndex(name: []const u8) usize {
+    for (optional, 0..) |extension, index| {
+        if (std.mem.eql(u8, extension.name, name)) return index;
+    }
+    std.process.fatal("not an optional extension: {s}", .{name});
+}
+
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -27,21 +42,24 @@ pub fn build(b: *std.Build) !void {
     const clang_bin = b.option([]const u8, "v8_clang_dir", "Matching V8 LLVM bin directory") orelse "";
     const v8_cache_root = b.option([]const u8, "v8_cache_root", "V8 checkout and toolchain cache") orelse
         (b.root.joinString(b.allocator, "lib/v8_zig/.lp-cache") catch @panic("OOM"));
-    // The Rust staticlib (rust/) is part of the core and always built; `typescript` only selects
-    // whether the oxc transformer is compiled into it.
-    const typescript = b.option(bool, "typescript", "Include the oxc TypeScript/JSX transformer in the Rust library (default true)") orelse true;
+    // The Rust staticlib (rust/) is part of the core and always built. The optional extensions (the names of
+    // `KNOWN` in build/extensions.bzl; rust/scripts/check-natives.py compares them) each remove their API (the
+    // name is absent, not stubbed), their Rust feature and their C dependencies; a disabled one fetches none of them.
+    var enabled: [optional.len]bool = undefined;
+    var rust_features: []const u8 = "";
+    for (optional, 0..) |extension, index| {
+        enabled[index] = b.option(bool, extension.name, b.fmt("{s} (default true)", .{extension.doc})) orelse true;
+        if (enabled[index]) rust_features = b.fmt("{s}{s},", .{ rust_features, extension.name });
+    }
+    for (optional, 0..) |extension, index| {
+        if (!enabled[index]) continue;
+        for (extension.requires) |required| {
+            if (!enabled[optionalIndex(required)]) std.process.fatal("-D{s} depends on -D{s}", .{ extension.name, required });
+        }
+    }
+    const tls = enabled[optionalIndex("tls")];
+    const http = enabled[optionalIndex("http")];
     const rust_offline = b.option(bool, "rust_cargo_offline", "Run cargo with --offline") orelse false;
-    // Networking (docs/http-design.md). Each flag removes its API (the name is absent, not stubbed), its
-    // Rust feature and its C dependencies; a disabled flag fetches none of them.
-    const http = b.option(bool, "http", "HTTP/2 client and server (api.http; links nghttp2) (default true)") orelse true;
-    const tls = b.option(bool, "tls", "TLS (api.tls; rustls) (default true)") orelse true;
-    const dns = b.option(bool, "dns", "DNS resolver (api.dns) (default true)") orelse true;
-    const rust_features = b.fmt("{s}{s}{s}{s}", .{
-        if (typescript) "typescript," else "",
-        if (http) "http," else "",
-        if (tls) "tls," else "",
-        if (dns) "dns," else "",
-    });
     // Size over startup, opt in per blob: LZ4 HC (lib/lz4) shrinks the executable or the caches on
     // disk and costs a decode (about 0.1 ms for the 0.5 MB engine snapshot) plus the expanded copy on the heap.
     const v8_icu = b.option(v8_build.IcuMode, "v8_icu", "ICU data in the executable: compressed (zstd, expanded on first Intl use; default) or raw (about 7 MB larger, no expansion)") orelse .compressed;
@@ -49,10 +67,7 @@ pub fn build(b: *std.Build) !void {
     const user_snapshot = b.option(Embedding, "user_snapshot", "Init snapshot files in the global cache: raw (default) or compressed (LZ4 HC)") orelse .raw;
     const user_codecache = b.option(Embedding, "user_codecache", "Code cache files in the global cache: raw (default) or compressed (LZ4 HC)") orelse .raw;
     const config = b.addOptions();
-    config.addOption(bool, "typescript", typescript);
-    config.addOption(bool, "http", http);
-    config.addOption(bool, "tls", tls);
-    config.addOption(bool, "dns", dns);
+    for (optional, 0..) |extension, index| config.addOption(bool, extension.name, enabled[index]);
     config.addOption(bool, "user_snapshot_compressed", user_snapshot == .compressed);
     config.addOption(bool, "user_codecache_compressed", user_codecache == .compressed);
     const v8_options: v8_build.Options = .{ .target = target, .v8_debug = v8_debug, .v8_sandbox = v8_sandbox, .v8_memory_corruption_api = v8_memory_corruption_api, .builtin_pgo = v8_builtin_pgo, .v8_icu = v8_icu, .prebuilt = v8_prebuilt, .clang_bin = clang_bin, .cache_root = v8_cache_root };

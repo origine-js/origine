@@ -10,11 +10,15 @@ rust/crates/origine_api, and the class installers of `#[class(path = "namespace.
     or `file("name", ..)`/`dir("name", ..)` for the async fs ops, which glue/fs.js reaches through `makeAsyncOps(native.fsAsync, ..)`);
   - every `native.<registered namespace>.<name>` the glue mentions is registered;
   - every `#[native]` fn and `#[class]` impl is named exactly once in an `extension!` of its crate (rustc does
-    not report the unused constant the macros emit, so nothing else would).
+    not report the unused constant the macros emit, so nothing else would);
+  - the optional extensions agree: the names of build.zig's `optional` table are the keys of `KNOWN` in
+    build/extensions.bzl, the root Cargo features (minus `default`) are the union of their `cargo` lists, and
+    every one has a descriptor in src/ext/index.zig.
 
 usage: check-natives.py   (from anywhere; prints violations, exits 1 if any)
 """
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -67,6 +71,39 @@ def unlisted() -> list[str]:
     return problems
 
 
+def known() -> dict:
+    """`KNOWN` of build/extensions.bzl, read without running it."""
+    for node in ast.parse((ROOT / "build" / "extensions.bzl").read_text()).body:
+        if isinstance(node, ast.Assign) and any(getattr(target, "id", None) == "KNOWN" for target in node.targets):
+            return ast.literal_eval(node.value)
+    return {}
+
+
+def manifest() -> list[str]:
+    """Disagreements between the manifest and the files that mirror it."""
+    names = known()
+    problems = []
+    if not names:
+        return ["build/extensions.bzl has no KNOWN"]
+    table = re.search(r"const optional = \[_\]struct \{.*?\}\{(.*?)\n\};", (ROOT / "build.zig").read_text(), re.S)
+    zig = re.findall(r'\.name = "(\w+)"', table.group(1)) if table else []
+    if zig != list(names):
+        problems.append(f"build.zig optional is {zig}, KNOWN is {list(names)}")
+    cargo = (ROOT / "rust" / "Cargo.toml").read_text()
+    features = cargo.split("[features]", 1)[1].split("\n[", 1)[0]
+    declared = {match for match in re.findall(r"^(\w+)\s*=", features, re.M) if match != "default"}
+    wanted = {feature for info in names.values() for feature in info["cargo"]}
+    if declared != wanted:
+        problems.append(f"rust/Cargo.toml features are {sorted(declared)}, the cargo lists of KNOWN are {sorted(wanted)}")
+    index = (ROOT / "src" / "ext" / "index.zig").read_text()
+    problems.extend(
+        f"{name} is in KNOWN but has no descriptor in src/ext/index.zig"
+        for name in names
+        if f'@import("{name}/ext.zig")' not in index
+    )
+    return problems
+
+
 def glue_lines() -> list[str]:
     lines: list[str] = []
     for source in sorted(GLUE.rglob("*")):
@@ -82,7 +119,7 @@ def main() -> int:
         return 2
     lines = glue_lines()
     status = 0
-    for problem in unlisted():
+    for problem in manifest() + unlisted():
         print(f"check-natives: {problem}", file=sys.stderr)
         status = 1
     for path in paths:

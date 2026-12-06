@@ -70,6 +70,8 @@ zig_test(
     main = "safe.zig",
 )
 
+exports_files(["ext/index.zig"])
+
 # The programs: a Zig host (origine, origine-snapshot) linked by the C++ toolchain (V8's Clang and
 # ld64.lld) with the Rust staticlib (//rust:origine_native), V8 and the native libraries.
 

@@ -142,7 +142,14 @@ py_test(
     name = "check_natives",
     srcs = ["//rust/scripts:check-natives.py"],
     main = "check-natives.py",
-    data = ["//rust/crates/origine_api:rust_sources", ":glue"],
+    data = [
+        "//:build.zig",
+        "//build:extensions.bzl",
+        "//rust:Cargo.toml",
+        "//rust/crates/origine_api:rust_sources",
+        "//src:ext/index.zig",
+        ":glue",
+    ],
 )
 
 # src/js/glue, as //src exports it.

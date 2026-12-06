@@ -511,3 +511,20 @@ fn channel_recv<'s>(scope: &mut v8::PinScope<'s, '_>, rx: u32) -> Result<v8::Loc
     }
     Ok(promise.into())
 }
+
+crate::extension! {
+    name: "channel",
+    natives: [
+        channel_create,
+        channel_close,
+        channel_brand,
+        channel_set_port_factory,
+        channel_identify,
+        channel_stash,
+        channel_unstash,
+        channel_discard,
+        channel_send,
+        channel_recv,
+    ],
+    hooks: {},
+}

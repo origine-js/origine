@@ -35,6 +35,7 @@
 
 mod class;
 mod derive;
+mod extension;
 mod native;
 
 use proc_macro::TokenStream;
@@ -49,6 +50,14 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn class(attr: TokenStream, item: TokenStream) -> TokenStream {
     class::expand(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// Declares one extension: `extension! { name: "io", natives: [io_create, Io], hooks: {}, guest: GUEST }`.
+/// A fn is listed by its name and a class by its type; the constant `#[native]` / `#[class]` made is what
+/// the extension holds.
+#[proc_macro]
+pub fn extension(item: TokenStream) -> TokenStream {
+    extension::expand(item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }
 
 /// Reads a struct from a JS option bag: own data properties only, camelCase names, unknown keys ignored.

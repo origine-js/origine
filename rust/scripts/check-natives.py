@@ -8,7 +8,9 @@ natives the Rust registry declares (`#[native(path = "namespace.name")]` in
 rust/crates/origine_api, and the class installers of `#[class(path = "namespace.Class")]`).
   - every registered `namespace.name` is referenced in the glue (as `native.ns.name`, or `ops.name`
     or `file("name", ..)`/`dir("name", ..)` for the async fs ops, which glue/fs.js reaches through `makeAsyncOps(native.fsAsync, ..)`);
-  - every `native.<registered namespace>.<name>` the glue mentions is registered.
+  - every `native.<registered namespace>.<name>` the glue mentions is registered;
+  - every `#[native]` fn and `#[class]` impl is named exactly once in an `extension!` of its crate (rustc does
+    not report the unused constant the macros emit, so nothing else would).
 
 usage: check-natives.py   (from anywhere; prints violations, exits 1 if any)
 """
@@ -35,6 +37,36 @@ def registered() -> list[str]:
     return sorted(paths)
 
 
+EXTENSION = re.compile(r"extension!\s*\{.*?natives:\s*\[(.*?)\],\s*hooks:", re.S)
+NATIVE_FN = re.compile(r"^#\[native\(.*?\bfn (\w+)", re.S | re.M)
+CLASS_IMPL = re.compile(r"^#\[class\(.*?^impl (\w+)", re.S | re.M)
+
+
+def unlisted() -> list[str]:
+    declared: list[tuple[str, str]] = []
+    listed: list[tuple[str, str]] = []
+    for source in sorted(API.glob("*.rs")):
+        text = source.read_text()
+        module = source.stem
+        declared.extend((module, name) for name in NATIVE_FN.findall(text) + CLASS_IMPL.findall(text))
+        for block in EXTENSION.findall(text):
+            for entry in re.sub(r"#\[[^\]]*\]", "", block).split(","):
+                segments = entry.strip().split("::")
+                if segments != [""]:
+                    listed.append((segments[-2] if len(segments) > 1 else module, segments[-1]))
+    problems = [
+        f"{module}::{name} is listed {listed.count((module, name))} times in extension! (must be once)"
+        for module, name in declared
+        if listed.count((module, name)) != 1
+    ]
+    problems.extend(
+        f"extension! lists {module}::{name}, which is no #[native] fn or #[class] type"
+        for module, name in listed
+        if (module, name) not in declared
+    )
+    return problems
+
+
 def glue_lines() -> list[str]:
     lines: list[str] = []
     for source in sorted(GLUE.rglob("*")):
@@ -50,6 +82,9 @@ def main() -> int:
         return 2
     lines = glue_lines()
     status = 0
+    for problem in unlisted():
+        print(f"check-natives: {problem}", file=sys.stderr)
+        status = 1
     for path in paths:
         namespace, name = path.split(".", 1)
         used = any(

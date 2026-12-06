@@ -558,3 +558,40 @@ fn fs_async_file_pread_alloc(
 ) -> Result<Op<'static, impl Future<Output = Result<AllocRead, NativeError>> + use<>>, NativeError> {
     read_alloc(scope, key, file, len, Some(offset))
 }
+
+crate::extension! {
+    name: "fs",
+    natives: [
+        fs_async_request,
+        fs_async_open_file,
+        fs_async_open_dir,
+        fs_async_stat,
+        fs_async_symlink_stat,
+        fs_async_create_dir,
+        fs_async_delete_file,
+        fs_async_read_dir,
+        fs_async_read_all,
+        fs_async_write_all,
+        fs_async_write_move_all,
+        fs_async_close,
+        fs_async_close_dir,
+        fs_async_create_dir_path,
+        fs_async_delete_dir,
+        fs_async_delete_tree,
+        fs_async_rename,
+        fs_async_file_stat,
+        fs_async_file_read,
+        fs_async_file_pread,
+        fs_async_file_read_into,
+        fs_async_file_pread_into,
+        fs_async_file_read_alloc,
+        fs_async_file_pread_alloc,
+        fs_async_file_write,
+        fs_async_file_write_move,
+        fs_async_file_pwrite_all,
+        fs_async_file_pwrite_move_all,
+        fs_async_file_set_length,
+        fs_async_file_sync,
+    ],
+    hooks: {},
+}

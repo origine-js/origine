@@ -473,3 +473,13 @@ fn dns_lookup(
         Ok(packed)
     }))
 }
+
+crate::extension! {
+    name: "dns",
+    natives: [
+        ResolverHandle,
+        dns_resolver,
+        dns_lookup,
+    ],
+    hooks: {},
+}

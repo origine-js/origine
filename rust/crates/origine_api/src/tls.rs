@@ -549,3 +549,18 @@ impl EventTlsStream {
         self.0.peer_addr()
     }
 }
+
+crate::extension! {
+    name: "tls",
+    natives: [
+        RootPki,
+        Identity,
+        ClientAuth,
+        TlsSessions,
+        TlsClient,
+        TlsServer,
+        tls_client,
+        tls_server,
+    ],
+    hooks: {},
+}

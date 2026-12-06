@@ -23,6 +23,7 @@ pub mod decode;
 #[cfg(feature = "dns")]
 mod dns;
 pub mod encode;
+pub mod ext;
 #[cfg(feature = "http")]
 mod fields;
 mod fs;
@@ -38,6 +39,7 @@ pub mod native;
 mod net;
 pub mod pinned;
 mod registry;
+mod runtime;
 #[cfg(any(feature = "tls", feature = "http", feature = "dns"))]
 mod sockstream;
 mod stream;
@@ -59,7 +61,7 @@ pub use decode::{ArrayBufferArg, FromJs};
 pub use encode::IntoJs;
 pub use host::HostState;
 pub use origine_api_core::{ArgError, NativeError};
-pub use origine_api_macros::{FromJs, IntoJs, class, native};
+pub use origine_api_macros::{FromJs, IntoJs, class, extension, native};
 /// The `v8` crate, re-exported for `#[native]`'s generated code.
 pub use v8;
 
@@ -89,6 +91,7 @@ pub unsafe extern "C" fn origine_api_attach_isolate(isolate: *mut c_void) -> boo
             return false;
         };
         sys::register_waker(ptr as usize, tx);
+        registry::install();
         let mut state = HostState::new(rx);
         state.isolate = ptr as usize;
         isolate.set_slot(state);

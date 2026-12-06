@@ -402,3 +402,34 @@ fn http_release(host: &mut HostState, key: ScopeKey, session: u32, stream: u32) 
     conn.exchanges.borrow_mut().remove(&stream);
     Ok(())
 }
+
+crate::extension! {
+    name: "http",
+    natives: [
+        crate::fields::HeaderList,
+        crate::h2::h2_client,
+        crate::h2::h2_server,
+        crate::h2::http_link,
+        crate::h2::H2SessionUnshaped,
+        crate::h2::PullH2Session,
+        crate::h2::EventH2Session,
+        crate::h2::H2Registration,
+        http_session,
+        http_ready,
+        http_ping,
+        http_peer,
+        http_goaway,
+        http_destroy,
+        http_open,
+        http_accept,
+        http_next,
+        http_consume,
+        http_respond,
+        http_send,
+        http_queued,
+        http_finish,
+        http_reset,
+        http_release,
+    ],
+    hooks: {},
+}

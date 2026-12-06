@@ -379,3 +379,39 @@ impl IoUdp {
         Ok(UdpSocketUnshaped(crate::conn::Front::new(conn)))
     }
 }
+
+crate::extension! {
+    name: "io",
+    natives: [
+        io_create,
+        io_runtime,
+        io_link,
+        Io,
+        IoTimer,
+        Timer,
+        IoTcp,
+        IoUdp,
+        crate::net::net_link,
+        crate::stream::net_take,
+        crate::stream::net_release,
+        crate::udp::net_take_datagram,
+        crate::stream::TcpStreamUnshaped,
+        crate::stream::PullTcpStream,
+        crate::stream::EventTcpStream,
+        crate::stream::SendQueue,
+        crate::stream::Direct,
+        crate::stream::DataEvent,
+        crate::stream::Registration,
+        crate::stream::TcpListenerUnshaped,
+        crate::stream::PullTcpListener,
+        crate::stream::EventTcpListener,
+        crate::udp::UdpSocketUnshaped,
+        crate::udp::PullUdpSocket,
+        crate::udp::EventUdpSocket,
+        crate::udp::DatagramEvent,
+        #[cfg(feature = "tls")] crate::tls::TlsStreamUnshaped,
+        #[cfg(feature = "tls")] crate::tls::PullTlsStream,
+        #[cfg(feature = "tls")] crate::tls::EventTlsStream,
+    ],
+    hooks: {},
+}

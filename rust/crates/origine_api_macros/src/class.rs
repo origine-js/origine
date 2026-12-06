@@ -382,7 +382,7 @@ mod tests {
             },
         );
         assert!(out.contains("name : \"lookupAll\""), "{out}");
-        assert!(out.contains("runtime :: promise"), "{out}");
+        assert!(out.contains("origine_ext_runtime :: promise"), "{out}");
         assert!(out.contains("self . lookup_all__future (__host , __arg2)"), "{out}");
         assert!(!out.contains("lookup_all__future\" ,"), "{out}");
         assert!(out.contains("SideEffect :: Receiver"), "{out}");

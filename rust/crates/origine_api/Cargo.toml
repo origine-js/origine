@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 origine_ext.workspace = true
+origine_ext_runtime.workspace = true
 origine_api_core.workspace = true
 origine_api_macros.workspace = true
 origine_api_fs.workspace = true

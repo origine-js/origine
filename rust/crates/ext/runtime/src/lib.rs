@@ -1,5 +1,7 @@
 //! The `runtime` extension: loops, timers and the promises of async natives.
 
+extern crate self as origine_ext_runtime;
+
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -19,11 +21,13 @@ use origine_io::{Loop, Mode, Options};
 
 pub use origine_api_macros::promise;
 
-use crate::decode::ArrayBufferArg;
-use crate::encode::IntoJs;
-use crate::host::HostState;
-use crate::native::{ScopeKey, copy_into, host_mut};
-use crate::sys;
+pub mod pinned;
+
+use origine_ext::decode::ArrayBufferArg;
+use origine_ext::encode::IntoJs;
+use origine_ext::host::HostState;
+use origine_ext::native::{ScopeKey, copy_into, host_mut};
+use origine_ext::sys;
 
 /// Runs just before a promise is resolved with its value (not before a rejection); an error
 /// rejects instead.
@@ -120,7 +124,7 @@ pub fn rejecting<'s, 'i>(
         Err(error) => {
             let resolver = v8::PromiseResolver::new(scope).ok_or_else(|| NativeError::error("cannot create a promise"))?;
             let promise = resolver.get_promise(scope);
-            let value = crate::class::guest_error(scope, error);
+            let value = origine_ext::class::guest_error(scope, error);
             resolver.reject(scope, value);
             Ok(promise.into())
         }
@@ -150,7 +154,7 @@ impl<F: Future> Future for Guarded<F> {
 
 /// The promise form of a native: `make` decodes the arguments and calls the Rust fn, giving the
 /// [`Op`]. The future is spawned on the op's runtime; when it completes, its result is queued
-/// and settled on the isolate thread by [`crate::host::poll`]. An argument error (or any `make`
+/// and settled on the isolate thread by [`origine_ext::host::poll`]. An argument error (or any `make`
 /// failure, or an unknown/closed runtime) returns an already-rejected promise; no errno cell is
 /// involved.
 pub fn promise<'s, 'i, F, T, E>(
@@ -189,7 +193,7 @@ where
         })
     });
     if let Err(error) = started {
-        let value = crate::class::guest_error(scope, error);
+        let value = origine_ext::class::guest_error(scope, error);
         resolver.reject(scope, value);
     }
     Ok(promise.into())
@@ -230,7 +234,7 @@ pub fn finish<T: for<'a> IntoJs<'a>>(scope: &mut v8::PinScope<'_, '_, ()>, pendi
     match value {
         Ok(value) => resolver.resolve(scope, value),
         Err(error) => {
-            let value = crate::class::guest_error(scope, error);
+            let value = origine_ext::class::guest_error(scope, error);
             resolver.reject(scope, value)
         }
     };
@@ -240,10 +244,10 @@ pub fn finish<T: for<'a> IntoJs<'a>>(scope: &mut v8::PinScope<'_, '_, ()>, pendi
 pub type Completion = Box<dyn for<'s, 'i> FnOnce(&mut v8::PinScope<'s, 'i, ()>)>;
 
 /// Completions shared between the runtime state and the tasks it spawned.
-pub(crate) type CompletionQueue = Rc<RefCell<Vec<Completion>>>;
+pub type CompletionQueue = Rc<RefCell<Vec<Completion>>>;
 
 /// A task as the runtime runs it.
-pub(crate) type Task = Pin<Box<dyn Future<Output = ()>>>;
+pub type Task = Pin<Box<dyn Future<Output = ()>>>;
 
 /// The promise of one operation in flight (or of a runtime's `close`).
 pub struct Pending {
@@ -256,7 +260,7 @@ pub struct Pending {
 }
 
 impl Pending {
-    pub(crate) fn new(
+    pub fn new(
         resolver: v8::Global<v8::PromiseResolver>,
         context: v8::Global<v8::Context>,
         runtime: u32,
@@ -266,12 +270,12 @@ impl Pending {
     }
 
     /// Adds the result mapping of an [`Op`].
-    pub(crate) fn with_wrap(mut self, wrap: Option<Wrap>) -> Pending {
+    pub fn with_wrap(mut self, wrap: Option<Wrap>) -> Pending {
         self.wrap = wrap;
         self
     }
 
-    pub(crate) fn into_parts(self) -> (v8::Global<v8::PromiseResolver>, v8::Global<v8::Context>, Option<Hook>, Option<Wrap>) {
+    pub fn into_parts(self) -> (v8::Global<v8::PromiseResolver>, v8::Global<v8::Context>, Option<Hook>, Option<Wrap>) {
         (self.resolver, self.context, self.hook, self.wrap)
     }
 }
@@ -286,8 +290,8 @@ enum RtState {
     },
 }
 
-pub(crate) struct RuntimeEntry {
-    pub(crate) lp: Rc<Loop>,
+pub struct RuntimeEntry {
+    pub lp: Rc<Loop>,
     rt: Option<Runtime>,
     owner: ScopeKey,
     state: RtState,
@@ -326,7 +330,7 @@ pub trait RuntimeGuest: Sync {
 pub struct Guest(pub &'static dyn RuntimeGuest);
 
 /// The receiving end of the wake channel, owned by the runtime state.
-pub use crate::sys::WakeRx;
+pub use origine_ext::sys::WakeRx;
 
 /// The runtime extension's state of one Host.
 pub struct RuntimeState {
@@ -364,16 +368,16 @@ impl RuntimeState {
         }
     }
 
-    pub(crate) fn completions(&self) -> CompletionQueue {
+    pub fn completions(&self) -> CompletionQueue {
         Rc::clone(&self.completions)
     }
 
-    pub(crate) fn take_pending(&mut self, id: u64) -> Option<Pending> {
+    pub fn take_pending(&mut self, id: u64) -> Option<Pending> {
         self.pending.take(id)
     }
 
     /// The open runtime `id` of `owner`; `BadHandle` for an unknown, foreign or closing one.
-    pub(crate) fn open_runtime(&self, owner: ScopeKey, id: u32) -> Result<&RuntimeEntry, NativeError> {
+    pub fn open_runtime(&self, owner: ScopeKey, id: u32) -> Result<&RuntimeEntry, NativeError> {
         match self.entries.get(&id) {
             Some(entry) if entry.owner == owner && entry.is_open() => Ok(entry),
             _ => Err(NativeError::Errno(errno::BAD_HANDLE)),
@@ -462,7 +466,7 @@ impl RuntimeState {
     }
 }
 
-pub(crate) trait RuntimeHost {
+pub trait RuntimeHost {
     /// The runtime extension's state.
     fn runtime(&self) -> &RuntimeState;
     /// The runtime extension's state, mutably.
@@ -609,7 +613,7 @@ fn state_new() -> Box<dyn Any> {
     Box::new(RuntimeState::new())
 }
 
-fn configure(host: &mut HostState, cfg: &crate::OriginCfg) {
+fn configure(host: &mut HostState, cfg: &origine_ext::OriginCfg) {
     host.runtime_mut().ceiling =
         Ceiling { max_runtimes: cfg.max_runtimes, backends_mask: cfg.backends_mask, default_entries: cfg.default_entries };
 }
@@ -728,7 +732,7 @@ fn shutdown(host: &mut HostState) {
 }
 
 
-crate::extension! {
+origine_ext::extension! {
     name: "runtime",
     natives: [],
     hooks: {

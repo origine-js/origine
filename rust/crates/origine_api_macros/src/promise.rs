@@ -150,9 +150,9 @@ fn expand_signature(original: &Signature, receiver: bool) -> Result<(Signature, 
     let callee = if receiver { quote!(self.#inner_name) } else { quote!(#inner_name) };
     // The closure gets the scope as its own parameter, shadowing the outer one.
     let call = quote! {
-        ::origine_api::runtime::promise(#scope_ident, move |#scope_ident| {
+        ::origine_ext_runtime::promise(#scope_ident, move |#scope_ident| {
             #host_fetch
-            ::origine_api::runtime::IntoOp::into_op(#callee(#(#forwarded),*))
+            ::origine_ext_runtime::IntoOp::into_op(#callee(#(#forwarded),*))
         })
     };
     let _ = inner;

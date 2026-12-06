@@ -5,7 +5,7 @@
 # ///
 """CONTRACT (docs/contracts.md, surface B): the guest glue (src/js/glue/*.js) must use exactly the
 natives the Rust registry declares (`#[native(path = "namespace.name")]` in
-rust/crates/origine_api, and the class installers of `#[class(path = "namespace.Class")]`).
+rust/crates/origine_api and rust/crates/ext/*, and the class installers of `#[class(path = "namespace.Class")]`).
   - every registered `namespace.name` is referenced in the glue (as `native.ns.name`, or `ops.name`
     or `file("name", ..)`/`dir("name", ..)` for the async fs ops, which glue/fs.js reaches through `makeAsyncOps(native.fsAsync, ..)`);
   - every `native.<registered namespace>.<name>` the glue mentions is registered;
@@ -25,7 +25,9 @@ from pathlib import Path
 
 # Not resolve(): under Bazel this is the runfiles tree, whose symlinks must not lead back to the source tree.
 ROOT = Path(__file__).absolute().parent.parent.parent
-API = ROOT / "rust" / "crates" / "origine_api" / "src"
+CRATES = ROOT / "rust" / "crates"
+# The extensions: `origine_api` until each is peeled, then one crate each under `crates/ext/`.
+SOURCES = [CRATES / "origine_api" / "src", *sorted(CRATES.glob("ext/*/src"))]
 GLUE = ROOT / "src" / "js" / "glue"
 
 ATTRIBUTE = re.compile(r"^#\[(native|class)\(")
@@ -34,7 +36,7 @@ PATH = re.compile(r'path = "([A-Za-z0-9]+\.[A-Za-z0-9]+)"')
 
 def registered() -> list[str]:
     paths: set[str] = set()
-    for source in sorted(API.glob("*.rs")):
+    for source in sorted(path for root in SOURCES for path in root.glob("*.rs")):
         for line in source.read_text().splitlines():
             if ATTRIBUTE.match(line):
                 paths.update(PATH.findall(line))
@@ -49,7 +51,7 @@ CLASS_IMPL = re.compile(r"^#\[class\(.*?^impl (\w+)", re.S | re.M)
 def unlisted() -> list[str]:
     declared: list[tuple[str, str]] = []
     listed: list[tuple[str, str]] = []
-    for source in sorted(API.glob("*.rs")):
+    for source in sorted(path for root in SOURCES for path in root.glob("*.rs")):
         text = source.read_text()
         module = source.stem
         declared.extend((module, name) for name in NATIVE_FN.findall(text) + CLASS_IMPL.findall(text))

@@ -2,7 +2,7 @@
 # single Rust runtime to link into the executables.
 # Add a Rust part as a crate under crates/, list it here, and re-export it in src/lib.rs.
 [workspace]
-members = ["crates/*"]
+members = ["crates/origine_*", "crates/ext/*"]
 resolver = "3"
 
 [patch.crates-io]
@@ -37,6 +37,7 @@ origine_api_core = { path = "crates/origine_api_core" }
 origine_api_fs = { path = "crates/origine_api_fs" }
 origine_api = { path = "crates/origine_api" }
 origine_ext = { path = "crates/origine_ext" }
+origine_ext_runtime = { path = "crates/ext/runtime" }
 origine_api_macros = { path = "crates/origine_api_macros" }
 
 # Enforced by `just check-rust` (clippy -D warnings). Every unsafe block needs a `// SAFETY:`
@@ -69,6 +70,7 @@ origine_alloc.workspace = true
 origine_api.workspace = true
 origine_api_core.workspace = true
 origine_ext.workspace = true
+origine_ext_runtime.workspace = true
 origine_repl.workspace = true
 
 [features]
@@ -102,6 +104,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.origine_ext]
+opt-level = 3
+
+[profile.release.package.origine_ext_runtime]
 opt-level = 3
 
 [profile.release.package.oxc_parser]

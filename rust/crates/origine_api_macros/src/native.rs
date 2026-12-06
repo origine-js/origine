@@ -232,7 +232,7 @@ pub(crate) fn call_body(call: TokenStream, params: &[Param], rejects_decode: boo
     };
     if rejects_decode {
         quote! {
-            ::origine_api::runtime::rejecting(scope, |scope| {
+            ::origine_ext_runtime::rejecting(scope, |scope| {
                 #prologue
                 #host_fetch
                 let __out = #call(#(#call_args),*);

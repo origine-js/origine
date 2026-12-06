@@ -13,7 +13,6 @@ rust_library(
         "//lib/v8_zig/rusty_v8:v8",
         "//rust/crates/origine_api_core",
         "//rust/crates/origine_api_fs",
-        "//rust/crates/origine_io",
     ] + registry_deps("origine_ext"),
     proc_macro_deps = ["//rust/crates/origine_api_macros"],
     visibility = ["//visibility:public"],

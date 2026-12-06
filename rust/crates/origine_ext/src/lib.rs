@@ -22,7 +22,6 @@ pub mod ext;
 pub mod gc;
 pub mod host;
 pub mod native;
-pub mod pinned;
 pub mod registry;
 pub mod sys;
 

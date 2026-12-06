@@ -304,7 +304,7 @@ fn fs_async_stat(scope: &mut v8::PinScope<'_, '_>, key: ScopeKey, fs: u32, path:
 
 | Item | Decided |
 | --- | --- |
-| Crate | Proc macros need their own crate: `origine_ext_runtime_macros` (`rust/crates/ext/runtime/macros/`), re-exported as `origine_ext_runtime::promise`. Until step 13 it is a second attribute in `origine_api_macros`, re-exported as `origine_api::runtime::promise`. |
+| Crate | No crate of its own (decided at step 13): `#[class]` expands `#[runtime::promise]` members itself and both attributes share `classify`/`Param`, so `promise` stays in `origine_api_macros`, re-exported as `origine_ext_runtime::promise`. Its expansion names `::origine_ext_runtime::{promise, rejecting, IntoOp}`. `origine_ext` does not depend on `origine_ext_runtime`. |
 | Name | `promise`: what JS gets back. Not `async`, which is a keyword (`#[runtime::async]` does not parse). |
 | Accepted functions | Exactly the shapes `#[native(promise)]` accepts today (`origine_api_macros/src/native.rs:270-275`): an `async fn`; a fn returning `impl Future<Output = Result<T, E>>`; a fn returning `Result<Op<…>, NativeError>` (an `Op` carries the runtime id, a hook or a wrap, `native.rs:179-215`). `T: IntoJs`, `E: Into<NativeError>`. |
 | Expansion | 1 rename the user's fn to `<name>__future` (private, same signature). 2 emit a fn named `<name>` with the same parameters returning `Result<v8::Local<'s, v8::Promise>, NativeError>`, whose body calls `::origine_ext_runtime::promise(scope, <name>__future(args…))` (the body of today's `native::promise`, `native.rs:277-319`, which moves to `runtime`). 3 keep every other attribute (`#[native(...)]` included) on the emitted fn. |
@@ -483,9 +483,8 @@ Source paths are under `rust/crates/origine_api/src/`.
 
 | Crate | Path | Made from | Depends on |
 | --- | --- | --- | --- |
-| `origine_ext` | `rust/crates/origine_ext/` | `native.rs` without its promise half, `class.rs`, `gc.rs`, `decode.rs`, `encode.rs`, `pinned.rs`, `sys.rs` (minus the wait), `abi_gen.rs`, `ext.rs` (new), `registry.rs` (the flattening and `install`, not the list); `host.rs`: `HostState`, `Core`, `Slot`; `ReadInto`, `AllocRead` from `fs.rs:367-420` into `pinned.rs`; `include/origine_api.h` | `origine_api_core`, `origine_api_macros`, `v8` |
-| `origine_ext_runtime` | `rust/crates/ext/runtime/` | `runtime.rs` (step 5): `RuntimeState`, `RuntimeGuest`, the promise half of `native.rs`, the runtime part of `host.rs`, `sys::wait_readable` and the wake channel | `origine_ext`, `origine_io`, `origine_api_core` |
-| `origine_ext_runtime_macros` | `rust/crates/ext/runtime/macros/` | the `#[runtime::promise]` attribute (section 5), from step 13; until then it lives in `origine_api_macros` | `syn`, `quote`, `proc-macro2` (proc-macro crate) |
+| `origine_ext` | `rust/crates/origine_ext/` | `native.rs` without its promise half, `class.rs`, `gc.rs`, `decode.rs`, `encode.rs`, `sys.rs` (minus the wait), `abi_gen.rs`, `ext.rs` (new), `registry.rs` (the flattening and `install`, not the list); `host.rs`: `HostState`, `Core`, `Slot`; `include/origine_api.h` | `origine_api_core`, `origine_api_macros`, `v8` |
+| `origine_ext_runtime` | `rust/crates/ext/runtime/` | `runtime.rs` (step 5): `RuntimeState`, `RuntimeGuest`, the promise half of `native.rs`, the runtime part of `host.rs`, `sys::wait_readable` and the wake channel; `pinned.rs` with `ReadInto`, `AllocRead` from `fs.rs:367-420` (it builds on `origine_io`'s buffer types, which `origine_ext` must not know); re-exports `promise` | `origine_ext`, `origine_io`, `origine_api_core` |
 | `origine_ext_channel` | `rust/crates/ext/channel/` | `channel.rs`, `message.rs` (with `origine_api_channel_close`, `origine_api_stash_discard`) | `origine_ext`, `origine_ext_runtime` |
 | `origine_ext_io` | `rust/crates/ext/io/` | `io.rs`, `conn.rs`, `sub.rs`, `net.rs`, `stream.rs`, `udp.rs`, `sockstream.rs`; `IoState` and its hooks; the three TLS stream classes from `tls.rs:364-551` under `#[cfg(feature = "tls")]` (E4) | `origine_ext`, `origine_ext_runtime`, `origine_io`; feature `tls`: `origine_tls`, `origine_transport` |
 | `origine_ext_fs` | `rust/crates/ext/fs/` | `fs.rs`, `FsConfig`, `GrantRecord`, `grant`, `prepare_grant`, `register_grant` (`host.rs:71-81,444-490`), `FsState` and its hooks | `origine_ext`, `origine_ext_runtime`, `origine_api_fs`, `origine_io` |
@@ -858,7 +857,7 @@ One extension per commit, pure moves (`git mv`), then the imports fixed:
 
 ### Step 11. Cut E3 and E4 inside `origine_api`
 
-- E3: `ReadInto`, `AllocRead` (`fs.rs:367-420`) move to `origine_ext::pinned`; `stream.rs:18`, `tls.rs:25`
+- E3: `ReadInto`, `AllocRead` (`fs.rs:367-420`) move to `pinned` (in `origine_ext` at step 11; `pinned.rs` goes to `origine_ext_runtime` at step 13 because it needs `origine_io`); `stream.rs:18`, `tls.rs:25`
   import them from there.
 - E4: the three TLS stream classes (`tls.rs:364-551`) move into `stream.rs` (or a new `tls_stream.rs` in the io
   file group) under `#[cfg(feature = "tls")]`; they leave `tls`'s `extension!` list and join `io`'s under the
@@ -878,10 +877,10 @@ One extension per commit, pure moves (`git mv`), then the imports fixed:
 
 Two commits.
 - `runtime`: `git mv runtime.rs` into `rust/crates/ext/runtime/src/lib.rs` (plus the `extension!`); it depends on
-  `origine_ext`, `origine_io`, `origine_api_core`. `origine_api` depends on it and `pub use`s it. Move the
-  `promise` attribute from `origine_api_macros` into the new proc-macro crate `origine_ext_runtime_macros`
-  (`rust/crates/ext/runtime/macros/`, with its `Cargo.toml` `[lib] proc-macro = true` and a `rust_proc_macro`
-  target); its expansion names `::origine_ext_runtime::promise`; `rust/src/extensions.rs` names
+  `origine_ext`, `origine_io`, `origine_api_core`. `origine_api` depends on it and `pub use`s it. The
+  `promise` attribute stays in `origine_api_macros` (section 5, Crate) and `origine_ext_runtime` re-exports it; the
+  macros name `::origine_ext_runtime::{promise, rejecting, IntoOp}`; `pinned.rs` moves here from `origine_ext`;
+  `rust/src/extensions.rs` names
   `origine_ext_runtime::EXTENSION` first. **Check**: `bazel build //rust/crates/ext/runtime //rust:origine_native`;
   `rg -n 'origine_io' rust/crates/origine_ext/Cargo.toml` finds nothing (core no longer knows the loops).
 - `channel`: `git mv channel.rs message.rs` into `rust/crates/ext/channel/src/`, `lib.rs` with the `extension!`;

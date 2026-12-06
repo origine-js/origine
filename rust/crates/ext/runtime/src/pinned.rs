@@ -46,8 +46,8 @@ use origine_api_core::pin::{self, Plan, StoreTraits};
 use origine_api_core::{NativeError, errno};
 use origine_io::{IoBuf, IoBufMut, RawRegion};
 
-use crate::decode::ArrayBufferArg;
-use crate::encode::IntoJs;
+use origine_ext::decode::ArrayBufferArg;
+use origine_ext::encode::IntoJs;
 
 /// The owner of a pinned [`RawRegion`]: keeps the V8 store alive and gives it back for
 /// re-wrapping into a new `ArrayBuffer` on the isolate thread.
@@ -306,9 +306,9 @@ pub fn read_result<'s>(
     bytes: usize,
     buffer: v8::Local<'s, v8::ArrayBufferBase>,
 ) -> Result<v8::Local<'s, v8::Value>, NativeError> {
-    let object = crate::encode::new_object(scope);
-    crate::encode::set(scope, object, "bytes", bytes)?;
-    crate::encode::set(scope, object, "buffer", buffer)?;
+    let object = origine_ext::encode::new_object(scope);
+    origine_ext::encode::set(scope, object, "bytes", bytes)?;
+    origine_ext::encode::set(scope, object, "buffer", buffer)?;
     Ok(object.into())
 }
 

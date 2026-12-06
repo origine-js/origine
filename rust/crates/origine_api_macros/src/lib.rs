@@ -47,7 +47,7 @@ pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Turns a fn that returns an `Op` into a native that returns its promise; placed above `#[native]`, or on a
-/// `#[class]` member. See `origine_api::runtime`.
+/// `#[class]` member. See `origine_ext_runtime`.
 #[proc_macro_attribute]
 pub fn promise(attr: TokenStream, item: TokenStream) -> TokenStream {
     if !attr.is_empty() {

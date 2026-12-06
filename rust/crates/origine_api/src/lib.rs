@@ -30,7 +30,6 @@ pub mod http;
 pub mod io;
 pub mod message;
 mod net;
-pub mod runtime;
 #[cfg(any(feature = "tls", feature = "http", feature = "dns"))]
 mod sockstream;
 mod stream;
@@ -45,3 +44,6 @@ mod udp;
 // whole so that the modules here (and the macros' `::origine_api::..` paths) keep working until each extension
 // is peeled into its own crate.
 pub use origine_ext::*;
+/// The `runtime` extension, peeled into its own crate (docs/redesign/impl/01-extensions.md step 13).
+pub use origine_ext_runtime as runtime;
+pub use origine_ext_runtime::pinned;

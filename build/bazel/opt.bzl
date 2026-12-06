@@ -37,6 +37,7 @@ RUST_CRATES = {
     "rusty_v8": "3",
     "origine_api": "0",
     "origine_ext": "0",
+    "origine_ext_runtime": "0",
     "origine_api_core": "0",
     "origine_api_fs": "0",
     "origine_repl": "0",

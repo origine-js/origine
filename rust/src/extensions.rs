@@ -5,7 +5,8 @@
 //! name in its extension's `extension!` list (a `#[class]` by its type). `rust/scripts/check-natives.py`
 //! fails when one is missing; the test below fails when a path is duplicated or is not `namespace.name`.
 
-use origine_api::{channel, fs, io};
+use origine_api::{fs, io};
+use origine_ext_channel as channel;
 use origine_ext_runtime as runtime;
 #[cfg(feature = "dns")]
 use origine_api::dns;

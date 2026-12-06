@@ -11,9 +11,9 @@ use std::rc::Rc;
 use origine_api_core::{NativeError, errno};
 use v8::{ValueDeserializerHelper, ValueSerializerHelper};
 
-use crate::channel;
-use crate::host::HostState;
-use crate::channel::ChannelHost as _;
+use crate as channel;
+use origine_ext::host::HostState;
+use crate::ChannelHost as _;
 
 type Store = v8::SharedRef<v8::BackingStore>;
 

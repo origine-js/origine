@@ -1,0 +1,31 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//build/bazel:opt.bzl", "rust_opt")
+load("//build/bazel:rust_dependencies.bzl", "registry_deps")
+
+# No rust_test run: the crate links V8.
+rust_library(
+    name = "channel",
+    lint_config = "//rust:lints",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "origine_ext_channel",
+    crate_root = "src/lib.rs",
+    rustc_flags = rust_opt("origine_ext_channel"),
+    deps = [
+        "//lib/v8_zig/rusty_v8:v8",
+        "//rust/crates/ext/runtime",
+        "//rust/crates/origine_api_core",
+        "//rust/crates/origine_ext",
+    ] + registry_deps("origine_ext_channel"),
+    proc_macro_deps = ["//rust/crates/origine_api_macros"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(name = "rust_sources", srcs = glob(["src/**/*.rs"]), visibility = ["//build/bazel/contracts:__pkg__"])
+
+# Lint-only, as for origine_ext.
+rust_test(
+    name = "channel_test",
+    lint_config = "//rust:lints",
+    crate = ":channel",
+    tags = ["manual"],
+)

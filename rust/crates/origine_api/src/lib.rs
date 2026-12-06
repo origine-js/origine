@@ -16,7 +16,6 @@
 
 extern crate self as origine_api;
 
-pub mod channel;
 mod conn;
 #[cfg(feature = "dns")]
 pub mod dns;
@@ -28,7 +27,6 @@ mod h2;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod io;
-pub mod message;
 mod net;
 #[cfg(any(feature = "tls", feature = "http", feature = "dns"))]
 mod sockstream;
@@ -47,3 +45,5 @@ pub use origine_ext::*;
 /// The `runtime` extension, peeled into its own crate (docs/redesign/impl/01-extensions.md step 13).
 pub use origine_ext_runtime as runtime;
 pub use origine_ext_runtime::pinned;
+pub use origine_ext_channel as channel;
+pub use origine_ext_channel::message;

@@ -14,12 +14,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use origine_api_core::{NativeError, errno};
 
-use crate::host::HostState;
-use crate::runtime::Pending;
-use crate::message::{self, Message, Received};
-use crate::native;
-use crate::native::error_value;
-use crate::sys;
+use origine_ext::host::HostState;
+use origine_ext_runtime::Pending;
+pub mod message;
+use crate::message::{Message, Received};
+use origine_ext::native;
+use origine_ext::native::error_value;
+use origine_ext::sys;
 use std::any::Any;
 
 struct State {
@@ -101,7 +102,7 @@ fn note(waiters: &mut Vec<usize>, isolate: usize) {
 }
 
 /// An operation parked on its isolate until the channel lets it finish.
-pub(crate) enum Wait {
+pub enum Wait {
     Recv { rx: u32, pending: Pending },
     Send { tx: u32, message: Message, pending: Pending },
 }
@@ -168,11 +169,11 @@ fn settle(
 }
 
 fn settle_unit(scope: &mut v8::PinScope<'_, '_, ()>, pending: Pending, result: Result<(), NativeError>) {
-    crate::runtime::finish(scope, pending, result);
+    origine_ext_runtime::finish(scope, pending, result);
 }
 
 /// Retries the parked operations of this isolate; returns how many settled. Called by every poll.
-pub(crate) fn service(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
+pub fn service(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
     let (isolate, waits) = match scope.get_slot_mut::<HostState>() {
         Some(host) if !host.channel().chan_waits.is_empty() => (host.core.isolate, std::mem::take(&mut host.channel_mut().chan_waits)),
         _ => return 0,
@@ -215,17 +216,17 @@ pub(crate) fn service(scope: &mut v8::PinScope<'_, '_, ()>) -> usize {
 /// The object `recv` resolves with: `{ identity, data, transfer }`.
 fn received_object<'s>(scope: &mut v8::PinScope<'s, '_>, message: Message) -> Result<v8::Local<'s, v8::Value>, NativeError> {
     let Received { identity, data, transfer } = message::decode(scope, message)?;
-    let object = crate::encode::new_object(scope);
-    crate::encode::set(scope, object, "identity", identity)?;
-    crate::encode::set(scope, object, "data", data)?;
-    crate::encode::set(scope, object, "transfer", transfer)?;
-    crate::encode::freeze(scope, object)
+    let object = origine_ext::encode::new_object(scope);
+    origine_ext::encode::set(scope, object, "identity", identity)?;
+    origine_ext::encode::set(scope, object, "data", data)?;
+    origine_ext::encode::set(scope, object, "transfer", transfer)?;
+    origine_ext::encode::freeze(scope, object)
 }
 
 // ---- ports: moving ends between isolates ------------------------------------------------
 
 /// A port is an open sender (`tx`) and an open receiver (`rx`); `BadHandle` otherwise.
-pub(crate) fn check_port(tx: u32, rx: u32) -> Result<(), NativeError> {
+pub fn check_port(tx: u32, rx: u32) -> Result<(), NativeError> {
     find(tx, End::Sender)?;
     find(rx, End::Receiver)?;
     Ok(())
@@ -233,7 +234,7 @@ pub(crate) fn check_port(tx: u32, rx: u32) -> Result<(), NativeError> {
 
 /// Takes a port's two ends out of the registry under new handles that nobody owns (the port is in
 /// flight inside a message). The old handles stop working at once.
-pub(crate) fn move_out(tx: u32, rx: u32) -> Result<(u32, u32), NativeError> {
+pub fn move_out(tx: u32, rx: u32) -> Result<(u32, u32), NativeError> {
     let mut guard = registry();
     let registry = guard.as_mut().ok_or_else(bad_handle)?;
     match (registry.ends.get(&tx), registry.ends.get(&rx)) {
@@ -251,14 +252,14 @@ pub(crate) fn move_out(tx: u32, rx: u32) -> Result<(u32, u32), NativeError> {
 }
 
 /// Makes `owner` (an isolate address) the owner of `handle`.
-pub(crate) fn adopt_id(handle: u32, owner: usize) {
+pub fn adopt_id(handle: u32, owner: usize) {
     if let Some(entry) = registry().as_mut().and_then(|registry| registry.ends.get_mut(&handle)) {
         entry.owner = owner;
     }
 }
 
 /// Closes `handle` if it is still open.
-pub(crate) fn close_handle(handle: u32) {
+pub fn close_handle(handle: u32) {
     let entry = registry().as_mut().and_then(|registry| registry.ends.remove(&handle));
     if let Some(entry) = entry {
         finish_end(entry);
@@ -266,7 +267,7 @@ pub(crate) fn close_handle(handle: u32) {
 }
 
 /// The two ends of a new channel.
-#[derive(crate::IntoJs)]
+#[derive(origine_ext::IntoJs)]
 pub struct Ends {
     tx: u32,
     rx: u32,
@@ -419,7 +420,7 @@ fn finish_end(entry: Entry) {
 
 /// Closes every end owned by `isolate`: the isolate is going away, so a peer waiting on one of them
 /// finds the channel closed instead of waiting forever. Called when the Host state is dropped.
-pub(crate) fn release_owned(isolate: usize) {
+pub fn release_owned(isolate: usize) {
     let owned: Vec<Entry> = {
         let mut guard = registry();
         let Some(registry) = guard.as_mut() else { return };
@@ -517,16 +518,16 @@ fn channel_recv<'s>(scope: &mut v8::PinScope<'s, '_>, rx: u32) -> Result<v8::Loc
 
 /// The channel extension's state of one Host.
 #[derive(Default)]
-pub(crate) struct ChannelState {
+pub struct ChannelState {
     /// Channel operations parked until the other side acts; settled by [`service`].
-    pub(crate) chan_waits: Vec<Wait>,
+    pub chan_waits: Vec<Wait>,
     /// The number messages sent from this isolate carry as `identity` (set by `channel.identify`).
-    pub(crate) identity: u32,
+    pub identity: u32,
     /// Rebuilds a received port (registered by the glue, `channel.setPortFactory`).
-    pub(crate) port_factory: Option<Rc<v8::Global<v8::Function>>>,
+    pub port_factory: Option<Rc<v8::Global<v8::Function>>>,
 }
 
-pub(crate) trait ChannelHost {
+pub trait ChannelHost {
     /// The channel extension's state.
     fn channel(&self) -> &ChannelState;
     /// The channel extension's state, mutably.
@@ -563,7 +564,7 @@ fn state_drop(host: &mut HostState) {
     release_owned(isolate);
 }
 
-crate::extension! {
+origine_ext::extension! {
     name: "channel",
     natives: [
         channel_create,

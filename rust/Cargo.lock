@@ -878,6 +878,7 @@ dependencies = [
  "origine_api_macros",
  "origine_dns",
  "origine_ext",
+ "origine_ext_channel",
  "origine_ext_runtime",
  "origine_h2",
  "origine_io",
@@ -927,6 +928,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "origine_ext_channel"
+version = "0.1.0"
+dependencies = [
+ "origine_api_core",
+ "origine_ext",
+ "origine_ext_runtime",
+ "v8",
+]
+
+[[package]]
 name = "origine_ext_runtime"
 version = "0.1.0"
 dependencies = [
@@ -967,6 +978,7 @@ dependencies = [
  "origine_api",
  "origine_api_core",
  "origine_ext",
+ "origine_ext_channel",
  "origine_ext_runtime",
  "origine_oxc",
  "origine_repl",

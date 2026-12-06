@@ -28,6 +28,7 @@ _DEPS = {
     },
     "origine_ext": {},
     "origine_ext_runtime": {},
+    "origine_ext_channel": {},
     "origine_gen": {
         "normal": [
             "@crates//:bindgen_0_72_1"
@@ -118,6 +119,7 @@ _FEATURES = {
     "origine_dns": [],
     "origine_ext": [],
     "origine_ext_runtime": [],
+    "origine_ext_channel": [],
     "origine_gen": [],
     "origine_h2": [],
     "origine_io": [],

@@ -1,0 +1,14 @@
+[package]
+name = "origine_ext_channel"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+origine_ext.workspace = true
+origine_ext_runtime.workspace = true
+origine_api_core.workspace = true
+v8 = { path = "../../../../lib/v8_zig/rusty_v8", features = ["inspector"] }
+
+[lints]
+workspace = true

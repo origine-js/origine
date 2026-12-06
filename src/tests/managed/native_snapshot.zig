@@ -29,7 +29,7 @@ const counter_module: m.Api.module.Module = .{
     .source = "const { next } = import.meta.native; export const bump = () => next(); export const native = typeof next === 'function';",
     .bindings = m.Api.module.stateful(CounterState, .{ .next = m.Api.binding.func(CounterState.next, .{ .side_effect = .any }) }),
 };
-const modules = m.Api.std_modules ++ [_]m.Api.module.Module{counter_module};
+const extensions = m.Api.extensions ++ [_]m.Api.Extension{.{ .name = "test", .std = &.{counter_module} }};
 
 const init_source =
     \\import { encodeUtf8, decodeUtf8 } from 'origine:@std/text';
@@ -70,7 +70,7 @@ test "native snapshot: module natives are built for the snapshot and rebind to t
     ensureV8();
     CounterState.created = 0;
     CounterState.torn_down = 0;
-    const host = try m.Api.Host.create(t.allocator, .{ .modules = &modules });
+    const host = try m.Api.Host.create(t.allocator, .{ .extensions = &extensions });
     const references = try host.externalReferences(t.allocator);
     var image: ?m.init_snapshot.Image = null;
     var rt: ?*m.Runtime = null;

@@ -16,30 +16,30 @@ const Fixture = struct {
     init_path: []u8,
 
     fn setup(self: *Fixture, source: []const u8, grant_fs: bool, args: []const []const u8) !void {
-        return self.setupWith(source, grant_fs, args, &m.Api.std_modules);
+        return self.setupWith(source, grant_fs, args, &m.Api.extensions);
     }
 
-    fn setupWith(self: *Fixture, source: []const u8, grant_fs: bool, args: []const []const u8, modules: []const m.Api.module.Module) !void {
-        return self.setupFull("init.js", source, grant_fs, args, modules, m.Api.transformers.defaults, .{});
+    fn setupWith(self: *Fixture, source: []const u8, grant_fs: bool, args: []const []const u8, extensions: []const m.Api.Extension) !void {
+        return self.setupFull("init.js", source, grant_fs, args, extensions, m.Api.transformers.defaults, .{});
     }
 
     /// Like `setup` with an explicit runtime ceiling (`null`: no `api.io`).
     fn setupRuntime(self: *Fixture, source: []const u8, grant_fs: bool, runtime: ?m.Api.RuntimeConfig) !void {
-        return self.setupFull("init.js", source, grant_fs, &.{}, &m.Api.std_modules, m.Api.transformers.defaults, runtime);
+        return self.setupFull("init.js", source, grant_fs, &.{}, &m.Api.extensions, m.Api.transformers.defaults, runtime);
     }
 
     /// Writes `source` as `name` in the tmp dir (the init module) and runs with the given
     /// embedded modules and transformer map.
-    fn setupFull(self: *Fixture, name: []const u8, source: []const u8, grant_fs: bool, args: []const []const u8, modules: []const m.Api.module.Module, transformers: []const m.Api.transformer.Entry, runtime: ?m.Api.RuntimeConfig) !void {
-        return self.setupFullFs(name, source, grant_fs, true, args, modules, transformers, runtime);
+    fn setupFull(self: *Fixture, name: []const u8, source: []const u8, grant_fs: bool, args: []const []const u8, extensions: []const m.Api.Extension, transformers: []const m.Api.transformer.Entry, runtime: ?m.Api.RuntimeConfig) !void {
+        return self.setupFullFs(name, source, grant_fs, true, args, extensions, transformers, runtime);
     }
 
     /// `setup` with a read-only host ceiling (`FsConfig.write = false`): write requests are denied.
     fn setupReadOnlyCeiling(self: *Fixture, source: []const u8) !void {
-        return self.setupFullFs("init.js", source, true, false, &.{}, &m.Api.std_modules, m.Api.transformers.defaults, .{});
+        return self.setupFullFs("init.js", source, true, false, &.{}, &m.Api.extensions, m.Api.transformers.defaults, .{});
     }
 
-    fn setupFullFs(self: *Fixture, name: []const u8, source: []const u8, grant_fs: bool, fs_write: bool, args: []const []const u8, modules: []const m.Api.module.Module, transformers: []const m.Api.transformer.Entry, runtime: ?m.Api.RuntimeConfig) !void {
+    fn setupFullFs(self: *Fixture, name: []const u8, source: []const u8, grant_fs: bool, fs_write: bool, args: []const []const u8, extensions: []const m.Api.Extension, transformers: []const m.Api.transformer.Entry, runtime: ?m.Api.RuntimeConfig) !void {
         ensureV8();
         self.tmp = t.tmpDir(.{ .iterate = true });
         errdefer self.tmp.cleanup();
@@ -52,7 +52,7 @@ const Fixture = struct {
             .args = args,
             .env = &.{ .{ .name = "HOME", .value = "/home/test" }, .{ .name = "PATH", .value = "/bin" } },
             .fs = if (grant_fs) .{ .root = .{ .handle = self.tmp.dir.handle }, .write = fs_write } else null,
-            .modules = modules,
+            .extensions = extensions,
             .transformers = transformers,
             .runtime = runtime,
         });
@@ -2721,16 +2721,16 @@ const CounterState = struct {
 test "api: embedded modules evaluate and create native state only on first import" {
     CounterState.created = 0;
     CounterState.torn_down = 0;
-    const modules = m.Api.std_modules ++ [_]m.Api.module.Module{
+    const extensions = m.Api.extensions ++ [_]m.Api.Extension{.{ .name = "test", .std = &.{
         .{
             .id = "origine:test/lazy",
             .source = "const { next } = import.meta.native; globalThis.evaluations = (globalThis.evaluations ?? 0) + 1; export const bump = () => next();",
             .bindings = m.Api.module.stateful(CounterState, .{ .next = m.Api.binding.func(CounterState.next, .{ .side_effect = .any }) }),
         },
         .{ .id = "origine:test/unused", .source = "throw new Error('unused module evaluated');" },
-    };
+    } }};
     var fx: Fixture = undefined;
-    try fx.setupWith("export function main() {}", false, &.{}, &modules);
+    try fx.setupWith("export function main() {}", false, &.{}, &extensions);
     defer fx.deinit();
     try fx.run();
     try t.expectEqual(@as(u32, 0), CounterState.created);
@@ -2751,7 +2751,7 @@ test "api: a module owns per-scope state that lives until the host is destroyed"
         .source = "const { next } = import.meta.native; export const bump = () => next();",
         .bindings = m.Api.module.stateful(CounterState, .{ .next = m.Api.binding.func(CounterState.next, .{ .side_effect = .any }) }),
     };
-    const modules = m.Api.std_modules ++ [_]m.Api.module.Module{counter_module};
+    const extensions = m.Api.extensions ++ [_]m.Api.Extension{.{ .name = "test", .std = &.{counter_module} }};
     var fx: Fixture = undefined;
     try fx.setupWith(
         \\import { bump } from 'origine:test/counter';
@@ -2760,7 +2760,7 @@ test "api: a module owns per-scope state that lives until the host is destroyed"
         \\  // A second import of the module sees the same instance and the same state.
         \\  globalThis.report.again = (await import('origine:test/counter')).bump();
         \\}
-    , false, &.{}, &modules);
+    , false, &.{}, &extensions);
     try fx.run();
     try check(fx.scope, "report.first === 101 && report.second === 102 && report.third === 103 && report.again === 104");
     try t.expectEqual(@as(u32, 1), CounterState.created);
@@ -3001,7 +3001,7 @@ test "typescript: .ts and .tsx imports are transformed by extension" {
         \\  const shape: Shape = { kind: 'k' };
         \\  globalThis.report = { sum: sum(1, 2), color: Color[Color.Green], space: Space.value, kind: shape.kind, point: new Point(3, 4).total(), view: JSON.stringify(make()) };
         \\}
-    , false, &.{}, &m.Api.std_modules, m.Api.transformers.defaults, .{});
+    , false, &.{}, &m.Api.extensions, m.Api.transformers.defaults, .{});
     defer fx.deinit();
     try fx.tmp.dir.writeFile(t.io, .{ .sub_path = "lib.ts", .data = "export enum Color { Red, Green }\nexport const sum = (a: number, b: number): number => a + b;\n" });
     try fx.tmp.dir.writeFile(t.io, .{ .sub_path = "view.tsx", .data = "/** @jsxRuntime classic */\n/** @jsx h */\nconst h = (tag: string, props: Record<string, string> | null) => ({ tag, props });\nexport const make = () => <div id=\"a\" />;\n" });
@@ -3013,7 +3013,7 @@ test "typescript: .ts and .tsx imports are transformed by extension" {
 test "typescript: syntax errors carry file:line:col and an empty map leaves .ts alone" {
     if (!m.Api.oxc.enabled) return error.SkipZigTest;
     var bad: Fixture = undefined;
-    try bad.setupFull("init.ts", "export function main() {\n  const x: number = ;\n}\n", false, &.{}, &m.Api.std_modules, m.Api.transformers.defaults, .{});
+    try bad.setupFull("init.ts", "export function main() {\n  const x: number = ;\n}\n", false, &.{}, &m.Api.extensions, m.Api.transformers.defaults, .{});
     defer bad.deinit();
     var error_info: m.ErrorInfo = .{};
     defer error_info.deinit();
@@ -3029,7 +3029,7 @@ test "typescript: syntax errors carry file:line:col and an empty map leaves .ts 
         try t.expect(std.mem.indexOf(u8, buffer[0..length], "init.ts:2:21: error:") != null);
     }
     var off: Fixture = undefined;
-    try off.setupFull("init.ts", "export function main(): void {}\n", false, &.{}, &m.Api.std_modules, &.{}, .{});
+    try off.setupFull("init.ts", "export function main(): void {}\n", false, &.{}, &m.Api.extensions, &.{}, .{});
     defer off.deinit();
     var off_info: m.ErrorInfo = .{};
     defer off_info.deinit();

@@ -4,7 +4,8 @@ const std = @import("std");
 const module_types = @import("../managed/module_types.zig");
 const sys = @import("../managed/sys.zig");
 const binding = @import("binding.zig");
-const origine_modules = @import("std/modules.zig");
+const ext = @import("../ext/ext.zig");
+const ext_index = @import("../ext/index.zig");
 const transformer_api = @import("transform/transformer.zig");
 const json_module = @import("json_module.zig");
 const host_mod = @import("host.zig");
@@ -13,9 +14,9 @@ const ScopeState = host_mod.ScopeState;
 const internal = @import("internal.zig");
 const glue = @import("glue.zig");
 
-/// Modules the init scope can import without touching the file system by default; a
-/// Host serves `Config.modules`, which defaults to this table.
-pub const std_modules = origine_modules.all;
+/// Modules the init scope can import without touching the file system by default: what a Host serves
+/// with `Config.extensions` at its default.
+pub const std_modules = ext.stdModules(&ext_index.all);
 
 /// Relative specifiers (`./`, `../`) resolve against the referrer's directory;
 /// everything else is used as written.

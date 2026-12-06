@@ -133,6 +133,10 @@ pub fn engineKey(host: *const Host) Hash {
             hasher.update(std.mem.asBytes(&stat.mtime.nanoseconds));
         } else |_| {}
     } else |_| {}
+    for (host.extensions) |owner| {
+        hasher.update(owner.name);
+        hasher.update(&.{0});
+    }
     for (host.modules) |module| {
         hasher.update(module.id);
         hasher.update(&.{0});

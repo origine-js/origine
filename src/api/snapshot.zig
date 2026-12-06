@@ -93,7 +93,7 @@ fn createImpl(state: *ScopeState, init: []const u8) !u32 {
     const scratch = try Host.create(alloc, .{
         .fs = host.fs,
         .runtime = host.runtime,
-        .modules = host.modules,
+        .extensions = host.extensions,
         .transformers = host.transformers.entries,
     });
     defer scratch.destroy();

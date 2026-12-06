@@ -27,7 +27,8 @@ const graph_api = @import("graph.zig");
 const context_api = @import("context.zig");
 const init_loader = @import("init_loader.zig");
 const registry = @import("registry.zig");
-const origine_modules = @import("std/modules.zig");
+const ext = @import("../ext/ext.zig");
+const ext_index = @import("../ext/index.zig");
 const module_api = @import("module.zig");
 const transformer_api = @import("transform/transformer.zig");
 const transformers = @import("transform/transformers.zig");
@@ -151,9 +152,10 @@ pub const Config = struct {
     net: NetConfig = .{},
     /// Ceiling for `api.io` (async runtimes); null removes `api.io` and the async fs.
     runtime: ?RuntimeConfig = null,
-    /// Embedded `origine:` modules the init scope serves. Static storage, borrowed until
-    /// `destroy`. Tests substitute their own to exercise module-owned state.
-    modules: []const module_api.Module = &origine_modules.all,
+    /// The extensions this host has, in init order; their std modules are the embedded `origine:` modules the
+    /// init scope serves. Static storage, borrowed until `destroy`. Tests add their own to exercise
+    /// module-owned state.
+    extensions: []const ext.Extension = &ext_index.all,
     /// Extension-to-transformer map the init scope applies to the sources it loads (TypeScript
     /// and JSX by default; an empty slice disables transformation). Static storage, borrowed
     /// until `destroy`.
@@ -255,6 +257,8 @@ pub const Host = struct {
     fs: ?FsConfig,
     net: NetConfig,
     runtime: ?RuntimeConfig,
+    extensions: []const ext.Extension,
+    /// Core's std modules, then each extension's: allocated by `create`, freed by `destroy`.
     modules: []const module_api.Module,
     transformers: transformer_api.Registry,
     grants: std.ArrayList(*fs_api.FsGrant) = .empty,
@@ -306,7 +310,17 @@ pub const Host = struct {
     /// address. Release all V8 handles it made (`destroy`) before `Runtime.destroy`.
     pub fn create(allocator: std.mem.Allocator, config: Config) !*Host {
         const host = try allocator.create(Host);
-        host.* = .{ .allocator = allocator, .args = config.args, .env = config.env, .fs = config.fs, .net = config.net, .runtime = config.runtime, .modules = config.modules, .transformers = .{ .entries = config.transformers }, .isolates = config.isolates, .link = config.link };
+        errdefer allocator.destroy(host);
+        var total: usize = ext.core_std.len;
+        for (config.extensions) |extension| total += extension.std.len;
+        const modules = try allocator.alloc(module_api.Module, total);
+        @memcpy(modules[0..ext.core_std.len], &ext.core_std);
+        var at: usize = ext.core_std.len;
+        for (config.extensions) |extension| {
+            @memcpy(modules[at..][0..extension.std.len], extension.std);
+            at += extension.std.len;
+        }
+        host.* = .{ .allocator = allocator, .args = config.args, .env = config.env, .fs = config.fs, .net = config.net, .runtime = config.runtime, .extensions = config.extensions, .modules = modules, .transformers = .{ .entries = config.transformers }, .isolates = config.isolates, .link = config.link };
         return host;
     }
 
@@ -375,6 +389,7 @@ pub const Host = struct {
         }
         self.code_caches.deinit(alloc);
         for (self.glue_unbound) |pending| if (pending) |script| script.deinit();
+        alloc.free(self.modules);
         alloc.destroy(self);
     }
 

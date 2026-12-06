@@ -34,6 +34,9 @@ pub const glue = @import("api/glue.zig");
 pub const init_loader = @import("api/init_loader.zig");
 pub const json_module = @import("api/json_module.zig");
 pub const std_modules = @import("api/init_loader.zig").std_modules;
+/// The default extensions (`Config.extensions`), for tests that add their own.
+pub const extensions = @import("ext/index.zig").all;
+pub const Extension = @import("ext/ext.zig").Extension;
 pub const module = @import("api/module.zig");
 pub const transformer = @import("api/transform/transformer.zig");
 pub const oxc = @import("api/transform/oxc.zig");

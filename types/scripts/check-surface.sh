@@ -36,7 +36,7 @@ done
 missing "origine:@std/errno export" "$here/std/errno.d.ts" ERRNO
 missing "origine:@std/net export" "$here/std/net.d.ts" $(exports_of "$js/std/net.js")
 missing "origine:@std/dns/presets export" "$here/std/dns-presets.d.ts" $(exports_of "$js/std/dns/presets.js")
-missing "origine:@std/transformer/oxc export" "$here/std/transformer-oxc.d.ts" $(exports_of "$js/std/transformer/oxc.js")
+missing "origine:@std/transformer/oxc export" "$here/std/transformer-oxc.d.ts" $(exports_of "$ext/typescript/std/oxc.js")
 for mod in module import resolve resolve/layers providers cache; do
     # shellcheck disable=SC2046
     missing "origine:@std/graph/$mod export" "$here/std/graph.d.ts" $(exports_of "$ext/graph/std/$mod.js")

@@ -51,6 +51,18 @@ size_t origine_api_natives_count(void);
 /* Fills `out` with entry `index` (< count); returns 0, or -1 when out of range. */
 int origine_api_natives_get(size_t index, origine_api_native *out);
 
+/* One extension of the Rust registry, in registry order: its name and the range of the natives
+ * registry (origine_api_natives_get) that is its own. Zig matches its descriptors with `rust = true` by name. */
+typedef struct origine_api_ext {
+  const char *name; /* static, NUL-terminated */
+  size_t first_native;
+  size_t native_count;
+} origine_api_ext;
+
+size_t origine_api_ext_count(void);
+/* Fills `out` with extension `index` (< count); returns 0, or -1 when out of range. */
+int origine_api_ext_get(size_t index, origine_api_ext *out);
+
 /* Attaches the Rust per-isolate state to a live isolate; false when already attached. */
 bool origine_api_attach_isolate(void *isolate);
 /* Drops it; call before the isolate is disposed. */
@@ -68,6 +80,9 @@ uint8_t origine_api_has_work(void *isolate);
 int64_t origine_api_pollable(void *isolate);
 /* Interrupts a blocking origine_api_poll. Thread-safe. */
 void origine_api_wake(void *isolate);
+/* A realm of `isolate` is gone (`scope_key` is the address of its Zig `ScopeState`): runs every extension's
+ * realm_release hook, last extension first. No-op when nothing is attached. */
+void origine_api_realm_release(void *isolate, size_t scope_key);
 /* Closes the channel end `handle` (an unknown handle is ignored). Thread-safe; for the thread of an
  * isolate that is going away, for the ends it was given. */
 void origine_api_channel_close(uint32_t handle);

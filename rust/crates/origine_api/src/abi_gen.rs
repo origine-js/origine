@@ -50,6 +50,28 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn origine_api_natives_get(index: usize, out: *mut origine_api_native) -> ::core::ffi::c_int;
 }
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct origine_api_ext {
+    pub name: *const ::core::ffi::c_char,
+    pub first_native: usize,
+    pub native_count: usize,
+}
+impl Default for origine_api_ext {
+    fn default() -> Self {
+        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+unsafe extern "C" {
+    pub fn origine_api_ext_count() -> usize;
+}
+unsafe extern "C" {
+    pub fn origine_api_ext_get(index: usize, out: *mut origine_api_ext) -> ::core::ffi::c_int;
+}
 unsafe extern "C" {
     pub fn origine_api_attach_isolate(isolate: *mut ::core::ffi::c_void) -> bool;
 }
@@ -73,6 +95,9 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn origine_api_wake(isolate: *mut ::core::ffi::c_void);
+}
+unsafe extern "C" {
+    pub fn origine_api_realm_release(isolate: *mut ::core::ffi::c_void, scope_key: usize);
 }
 unsafe extern "C" {
     pub fn origine_api_channel_close(handle: u32);

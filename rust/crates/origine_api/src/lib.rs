@@ -226,6 +226,20 @@ pub extern "C" fn origine_api_wake(isolate: *mut c_void) {
     sys::wake(isolate as usize);
 }
 
+/// A realm of `isolate` is gone: runs every extension's `realm_release` hook, last extension first.
+///
+/// # Safety
+///
+/// As [`origine_api_has_work`]; `scope_key` is the `ScopeKey` value of the realm.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn origine_api_realm_release(isolate: *mut c_void, scope_key: usize) {
+    with_host(isolate, (), |host| {
+        for release in registry::EXTENSIONS.iter().rev().filter_map(|extension| extension.hooks.realm_release) {
+            release(host, native::ScopeKey(scope_key));
+        }
+    });
+}
+
 /// Compile-time check that every entry point has the signature declared in `origine_api.h`: the
 /// array only type-checks when both fn items coerce to one fn pointer type.
 #[allow(dead_code)]
@@ -241,6 +255,9 @@ fn abi_signatures() {
     let _ = [h::origine_api_wake, origine_api_wake];
     let _ = [h::origine_api_channel_close, channel::origine_api_channel_close];
     let _ = [h::origine_api_stash_discard, channel::origine_api_stash_discard];
+    let _ = [h::origine_api_ext_count, registry::origine_api_ext_count];
+    let _ = [h::origine_api_ext_get, registry::origine_api_ext_get];
+    let _ = [h::origine_api_realm_release, origine_api_realm_release];
     let _ = [h::origine_api_natives_count, registry::origine_api_natives_count];
     let _ = [h::origine_api_natives_get, registry::origine_api_natives_get];
 }

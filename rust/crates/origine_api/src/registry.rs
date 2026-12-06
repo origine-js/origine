@@ -74,6 +74,41 @@ pub extern "C" fn origine_api_natives_count() -> usize {
     natives().len()
 }
 
+/// One extension of the registry for C: its name and the range of its natives in the flattened table.
+fn ext_table() -> &'static [(CString, usize, usize)] {
+    static TABLE: OnceLock<Vec<(CString, usize, usize)>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut first = 0;
+        EXTENSIONS
+            .iter()
+            .map(|extension| {
+                let entry = (CString::new(extension.name).expect("names have no NUL"), first, extension.natives.len());
+                first += extension.natives.len();
+                entry
+            })
+            .collect()
+    })
+}
+
+/// Number of extensions in the registry.
+#[unsafe(no_mangle)]
+pub extern "C" fn origine_api_ext_count() -> usize {
+    ext_table().len()
+}
+
+/// Fills `out` with extension `index`; returns 0, or -1 when `index` is out of range.
+///
+/// # Safety
+///
+/// `out` must be valid for writing one `origine_api_ext`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn origine_api_ext_get(index: usize, out: *mut abi_gen::origine_api_ext) -> c_int {
+    let Some((name, first_native, native_count)) = ext_table().get(index) else { return -1 };
+    // SAFETY: the caller guarantees `out` is valid for one write.
+    unsafe { out.write(abi_gen::origine_api_ext { name: name.as_ptr(), first_native: *first_native, native_count: *native_count }) };
+    0
+}
+
 /// Fills `out` with native `index`; returns 0, or -1 when `index` is out of range.
 ///
 /// # Safety

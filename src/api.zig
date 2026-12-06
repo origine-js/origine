@@ -36,6 +36,8 @@ pub const json_module = @import("api/json_module.zig");
 pub const std_modules = @import("api/init_loader.zig").std_modules;
 /// The default extensions (`Config.extensions`), for tests that add their own.
 pub const extensions = @import("ext/index.zig").all;
+/// The C ABI of the Rust registry (`origine_api.h`), for the test that matches it with the descriptors.
+pub const abi = @import("api/api_abi.zig");
 pub const Extension = @import("ext/ext.zig").Extension;
 pub const module = @import("api/module.zig");
 pub const transformer = @import("api/transform/transformer.zig");

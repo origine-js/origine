@@ -256,6 +256,7 @@ fn cType(comptime T: type) []const u8 {
         ?*usize => "size_t *",
         *const api.OriginCfg => "const origine_api_cfg *",
         *api.Native => "origine_api_native *",
+        *api.Ext => "origine_api_ext *",
         api.Callback => "void (*)(const void *)",
         [*:0]const u8 => "const char *",
         else => @compileError("gen_contracts: no C spelling for " ++ @typeName(T)),
@@ -365,7 +366,11 @@ fn apiAbiCheck(w: *std.Io.Writer) !void {
     );
     try cStruct(w, api.OriginCfg, "origine_api_cfg");
     try cStruct(w, api.Native, "origine_api_native");
+    try cStruct(w, api.Ext, "origine_api_ext");
     try cEnum(w, api.SideEffect, "ORIGINE_API_SIDE_");
+    try cProto(w, "origine_api_ext_count", api.origine_api_ext_count);
+    try cProto(w, "origine_api_ext_get", api.origine_api_ext_get);
+    try cProto(w, "origine_api_realm_release", api.origine_api_realm_release);
     try cProto(w, "origine_api_natives_count", api.origine_api_natives_count);
     try cProto(w, "origine_api_natives_get", api.origine_api_natives_get);
     try cProto(w, "origine_api_attach_isolate", api.origine_api_attach_isolate);

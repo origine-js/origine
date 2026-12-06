@@ -309,6 +309,7 @@ pub const Host = struct {
     /// Borrows config contents until `destroy`. Returns a heap Host at a stable
     /// address. Release all V8 handles it made (`destroy`) before `Runtime.destroy`.
     pub fn create(allocator: std.mem.Allocator, config: Config) !*Host {
+        if (std.debug.runtime_safety) try checkRustExtensions(config.extensions);
         const host = try allocator.create(Host);
         errdefer allocator.destroy(host);
         var total: usize = ext.core_std.len;
@@ -322,6 +323,19 @@ pub const Host = struct {
         }
         host.* = .{ .allocator = allocator, .args = config.args, .env = config.env, .fs = config.fs, .net = config.net, .runtime = config.runtime, .extensions = config.extensions, .modules = modules, .transformers = .{ .entries = config.transformers }, .isolates = config.isolates, .link = config.link };
         return host;
+    }
+
+    /// Every descriptor with `rust = true` must match, in order, one extension of the Rust registry by name.
+    fn checkRustExtensions(extensions: []const ext.Extension) !void {
+        var index: usize = 0;
+        for (extensions) |extension| {
+            if (!extension.rust) continue;
+            var entry: abi.Ext = undefined;
+            if (abi.origine_api_ext_get(index, &entry) != 0) return error.BadNativeRegistry;
+            if (!std.mem.eql(u8, std.mem.span(entry.name), extension.name)) return error.BadNativeRegistry;
+            index += 1;
+        }
+        if (index != abi.origine_api_ext_count()) return error.BadNativeRegistry;
     }
 
     /// Closes every handle and frees all host records. Must run before
@@ -603,6 +617,7 @@ pub const Host = struct {
             state.errno_buffer = null;
             state.shared.dropDetail();
             state.released = true;
+            if (self.rust_isolate) |isolate| abi.origine_api_realm_release(isolate.handle, @intFromPtr(state));
             return;
         }
     }

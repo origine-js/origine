@@ -36,6 +36,17 @@ pub const Native = extern struct {
     side_effect: u32,
 };
 
+/// `origine_api_ext`: one extension of the Rust registry and its range of natives.
+pub const Ext = extern struct {
+    /// Static.
+    name: [*:0]const u8,
+    first_native: usize,
+    native_count: usize,
+};
+
+pub extern fn origine_api_ext_count() usize;
+pub extern fn origine_api_ext_get(index: usize, out: *Ext) c_int;
+pub extern fn origine_api_realm_release(isolate: *anyopaque, scope_key: usize) void;
 pub extern fn origine_api_natives_count() usize;
 pub extern fn origine_api_natives_get(index: usize, out: *Native) c_int;
 pub extern fn origine_api_attach_isolate(isolate: *anyopaque) bool;

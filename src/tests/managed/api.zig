@@ -155,6 +155,24 @@ fn exposeApi(scope: *m.Scope, api: v8.Global.Of(v8.Value)) !void {
     try t.expect(session.ctx.getGlobal().set(session.ctx, v8.String.initUtf8(session.isolate(), "api").name.primitive.value, api.deref()) orelse false);
 }
 
+test "api: the Zig descriptors with rust = true are the Rust registry, in order, and own its natives" {
+    var index: usize = 0;
+    var natives: usize = 0;
+    for (m.Api.extensions) |extension| {
+        if (!extension.rust) continue;
+        var entry: m.Api.abi.Ext = undefined;
+        try t.expectEqual(@as(c_int, 0), m.Api.abi.origine_api_ext_get(index, &entry));
+        try t.expectEqualStrings(extension.name, std.mem.span(entry.name));
+        try t.expectEqual(natives, entry.first_native);
+        natives += entry.native_count;
+        index += 1;
+    }
+    try t.expectEqual(index, m.Api.abi.origine_api_ext_count());
+    try t.expectEqual(natives, m.Api.abi.origine_api_natives_count());
+    var out: m.Api.abi.Ext = undefined;
+    try t.expectEqual(@as(c_int, -1), m.Api.abi.origine_api_ext_get(index, &out));
+}
+
 test "api: ES module glue imports once and retains separate module code caches" {
     const glue_modules: usize = m.Api.glue.module_count;
     ensureV8();

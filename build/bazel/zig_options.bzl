@@ -7,8 +7,8 @@
     )
 
 `constants` maps a name to `<type> = <value>`; `settings` maps a build setting (an int, bool or
-string flag) to `<name>: <type>`, its value read at analysis; `implies` maps a bool option to one
-it requires, and analysis fails when the first is true and the second false. Wrap the output in a
+string flag) to `<name>: <type>`, its value read at analysis; `implies` maps a bool option to the
+options it requires, and analysis fails when the first is true and one of those is false. Wrap the output in a
 `zig_library`.
 """
 
@@ -30,9 +30,10 @@ def _zig_options_impl(ctx):
         value = setting[BuildSettingInfo].value
         values[declaration.split(":")[0].strip()] = value
         lines.append("pub const {} = {};".format(declaration, _zig_literal(value)))
-    for option, required in ctx.attr.implies.items():
-        if values.get(option) == True and values.get(required) != True:
-            fail("{}: `{}` requires `{}`".format(ctx.label, option, required))
+    for option, requirements in ctx.attr.implies.items():
+        for required in requirements:
+            if values.get(option) == True and values.get(required) != True:
+                fail("{}: `{}` requires `{}`".format(ctx.label, option, required))
     out = ctx.actions.declare_file(ctx.label.name + ".zig")
     ctx.actions.write(out, "\n".join(lines) + "\n")
     return [DefaultInfo(files = depset([out]))]
@@ -42,6 +43,6 @@ zig_options = rule(
     attrs = {
         "constants": attr.string_dict(),
         "settings": attr.label_keyed_string_dict(providers = [BuildSettingInfo]),
-        "implies": attr.string_dict(),
+        "implies": attr.string_list_dict(),
     },
 )

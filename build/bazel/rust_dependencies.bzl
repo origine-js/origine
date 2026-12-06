@@ -121,7 +121,6 @@ _FEATURES = {
         "default",
         "dns",
         "http",
-        "quic",
         "tls",
         "typescript"
     ],

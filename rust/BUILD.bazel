@@ -1,6 +1,6 @@
 load("@rules_rust//cargo:defs.bzl", "extract_cargo_lints")
 load("@rules_rust//rust:defs.bzl", "rust_static_library")
-load("//build/bazel:features.bzl", "if_feature")
+load("//build:extensions.bzl", "cargo_features", "if_ext")
 load("//build/bazel:opt.bzl", "rust_opt")
 
 exports_files(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"])
@@ -26,14 +26,13 @@ rust_static_library(
     crate_root = "src/lib.rs",
     lint_config = ":lints",
     rustc_flags = rust_opt("origine_native"),
-    # Cargo features from //build/bazel/settings (http/tls/dns/quic only forward to origine_api).
-    crate_features = if_feature("typescript", ["typescript"]) + if_feature("http", ["http"]) +
-                     if_feature("tls", ["tls"]) + if_feature("dns", ["dns"]) + if_feature("quic", ["quic"]),
+    # Cargo features from //build/bazel/settings (tls/http/dns only forward to origine_api).
+    crate_features = cargo_features(),
     deps = [
         "//rust/crates/origine_alloc",
         "//rust/crates/origine_api",
         "//rust/crates/origine_repl",
-    ] + if_feature("typescript", ["//rust/crates/origine_oxc"]),
+    ] + if_ext("typescript", ["//rust/crates/origine_oxc"]),
     visibility = ["//visibility:public"],
 )
 

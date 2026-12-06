@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//build:extensions.bzl", "if_ext")
 load("//build/bazel:features.bzl", "if_feature")
 load("//build/bazel:rust_dependencies.bzl", "registry_deps")
 load("//build/bazel:opt.bzl", "rust_opt")
@@ -11,15 +12,15 @@ rust_library(
     crate_root = "src/lib.rs",
     rustc_flags = rust_opt("origine_api"),
     # Cargo features `tls`, `http`, `dns`, from //build/bazel/settings.
-    crate_features = if_feature("tls", ["tls"]) + if_feature("http", ["http"]) + if_feature("dns", ["dns"]),
+    crate_features = if_ext("tls", ["tls"]) + if_ext("http", ["http"]) + if_ext("dns", ["dns"]),
     deps = [
         "//lib/v8_zig/rusty_v8:v8",
         "//rust/crates/origine_api_core",
         "//rust/crates/origine_api_fs",
         "//rust/crates/origine_io",
-    ] + if_feature("tls", ["//rust/crates/origine_tls"]) +
-           if_feature("http", ["//rust/crates/origine_h2"]) +
-           if_feature("dns", ["//rust/crates/origine_dns"]) +
+    ] + if_ext("tls", ["//rust/crates/origine_tls"]) +
+           if_ext("http", ["//rust/crates/origine_h2"]) +
+           if_ext("dns", ["//rust/crates/origine_dns"]) +
            if_feature("networking", ["//rust/crates/origine_transport"]) + registry_deps("origine_api"),
     proc_macro_deps = ["//rust/crates/origine_api_macros"],
     visibility = ["//visibility:public"],
@@ -36,6 +37,6 @@ rust_test(
     name = "api_test",
     lint_config = "//rust:lints",
     crate = ":origine_api",
-    crate_features = if_feature("tls", ["tls"]) + if_feature("http", ["http"]) + if_feature("dns", ["dns"]),
+    crate_features = if_ext("tls", ["tls"]) + if_ext("http", ["http"]) + if_ext("dns", ["dns"]),
     tags = ["manual"],
 )

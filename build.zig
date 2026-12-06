@@ -36,14 +36,11 @@ pub fn build(b: *std.Build) !void {
     const http = b.option(bool, "http", "HTTP/2 client and server (api.http; links nghttp2) (default true)") orelse true;
     const tls = b.option(bool, "tls", "TLS (api.tls; rustls) (default true)") orelse true;
     const dns = b.option(bool, "dns", "DNS resolver (api.dns) (default true)") orelse true;
-    const quic = b.option(bool, "quic", "QUIC and api.net.udp (default true; needs -Dtls)") orelse true;
-    if (quic and !tls) std.process.fatal("-Dquic depends on -Dtls", .{});
-    const rust_features = b.fmt("{s}{s}{s}{s}{s}", .{
+    const rust_features = b.fmt("{s}{s}{s}{s}", .{
         if (typescript) "typescript," else "",
         if (http) "http," else "",
         if (tls) "tls," else "",
         if (dns) "dns," else "",
-        if (quic) "quic," else "",
     });
     // Size over startup, opt in per blob: LZ4 HC (lib/lz4) shrinks the executable or the caches on
     // disk and costs a decode (about 0.1 ms for the 0.5 MB engine snapshot) plus the expanded copy on the heap.
@@ -56,7 +53,6 @@ pub fn build(b: *std.Build) !void {
     config.addOption(bool, "http", http);
     config.addOption(bool, "tls", tls);
     config.addOption(bool, "dns", dns);
-    config.addOption(bool, "quic", quic);
     config.addOption(bool, "user_snapshot_compressed", user_snapshot == .compressed);
     config.addOption(bool, "user_codecache_compressed", user_codecache == .compressed);
     const v8_options: v8_build.Options = .{ .target = target, .v8_debug = v8_debug, .v8_sandbox = v8_sandbox, .v8_memory_corruption_api = v8_memory_corruption_api, .builtin_pgo = v8_builtin_pgo, .v8_icu = v8_icu, .prebuilt = v8_prebuilt, .clang_bin = clang_bin, .cache_root = v8_cache_root };
@@ -78,7 +74,7 @@ pub fn build(b: *std.Build) !void {
         .optimize = .fast,
         .small = aws_lc_small,
         .jitter = aws_lc_jitter,
-        .ssl = quic,
+        .ssl = false,
     }) else null;
     // `initSnapshot`/`just test-net` point cargo at an installed tree (`zig-out` after
     // `zig build aws-lc-prefix`); `zig build` hands the generated tree to the Rust package instead.
@@ -130,9 +126,6 @@ pub fn build(b: *std.Build) !void {
     const nghttp2_lib: ?*std.Build.Step.Compile = if (http) try nghttp2Library(b, target) else null;
     // libcrypto for aws-lc-rs: the Rust library refers to it without embedding it (`-bundle`).
     const aws_lc_crypto: ?*std.Build.Step.Compile = if (aws_lc) |dep| dep.artifact("aws_lc_crypto") else null;
-    // libssl is built for QUIC's TLS API (-Dquic) but nothing links it yet: it is C++ and needs
-    // V8's libc++ at the final link (docs/aws-lc.md).
-    if (quic) if (aws_lc) |dep| b.getInstallStep().dependOn(&dep.artifact("aws_lc_ssl").step);
     // The C libraries every program that links the Rust library links too.
     var native_list: std.ArrayList(*std.Build.Step.Compile) = .empty;
     for ([_]?*std.Build.Step.Compile{ nghttp2_lib, aws_lc_crypto }) |lib| if (lib) |l| native_list.append(b.allocator, l) catch @panic("OOM");

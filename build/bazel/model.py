@@ -31,7 +31,7 @@ def load_literal(path: Path, name: str) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------
-# Features and compression: declared in build/bazel/features.bzl, loaded here.
+# Extensions (build/extensions.bzl) and compression (build/bazel/features.bzl), loaded here.
 # ---------------------------------------------------------------------------------------------
 
 
@@ -55,8 +55,10 @@ class CompressionOption(BaseModel):
 
 FEATURES = {
     name: Feature(name=name, doc=info["doc"], requires=tuple(info["requires"]))
-    for name, info in load_literal(ROOT / "build/bazel/features.bzl", "FEATURES").items()
+    for name, info in load_literal(ROOT / "build/extensions.bzl", "KNOWN").items()
 }
+# The extensions of the default build.
+EXTENSIONS = tuple(load_literal(ROOT / "build/extensions.bzl", "EXTENSIONS"))
 COMPRESSION = {
     option.name: option
     for option in (
@@ -95,7 +97,7 @@ class FeatureProfile(BaseModel):
 FEATURE_PROFILES = {
     p.name: p
     for p in [
-        FeatureProfile(name="default", doc="every feature", features=frozenset(FEATURES)),
+        FeatureProfile(name="default", doc="every feature", features=frozenset(EXTENSIONS)),
         FeatureProfile(name="minimal", doc="no optional feature", features=frozenset()),
     ]
 }

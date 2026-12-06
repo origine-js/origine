@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//build/bazel:features.bzl", "if_feature")
+load("//build:extensions.bzl", "if_ext")
 load("//build/bazel:rust_dependencies.bzl", "registry_deps")
 load("//build/bazel:opt.bzl", "rust_opt")
 
@@ -9,8 +9,8 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     crate_root = "src/lib.rs",
     rustc_flags = rust_opt("origine_repl"),
-    crate_features = if_feature("typescript", ["typescript"]),
-    deps = if_feature("typescript", ["//rust/crates/origine_oxc"]) + registry_deps("origine_repl"),
+    crate_features = if_ext("typescript", ["typescript"]),
+    deps = if_ext("typescript", ["//rust/crates/origine_oxc"]) + registry_deps("origine_repl"),
     visibility = ["//visibility:public"],
 )
 

@@ -2,7 +2,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_configure", "zig_library", "zig_static_library", "zig_test")
-load("//build/bazel:features.bzl", "FEATURES", "if_feature")
+load("//build:extensions.bzl", "KNOWN", "native_deps")
 load("//build/bazel:opt.bzl", "zig_opt")
 load("//build/bazel:zig_lto.bzl", "zig_lto_library")
 load("//build/bazel:zig_options.bzl", "zig_options")
@@ -77,12 +77,12 @@ zig_test(
 # `origine_config`: the compiled-in features (//build/bazel/settings), as build.zig's `config`.
 zig_options(
     name = "origine_config_zig",
-    settings = {"//build/bazel/settings:" + feature: feature + ": bool" for feature in FEATURES} | {
+    settings = {"//build/bazel/settings:" + feature: feature + ": bool" for feature in KNOWN} | {
         "//build/bazel/settings:user_snapshot_compression": "user_snapshot_compressed: bool",
         "//build/bazel/settings:user_codecache_compression": "user_codecache_compressed: bool",
     },
-    # A feature's `requires` must be on with it (one requirement each).
-    implies = {feature: info["requires"][0] for feature, info in FEATURES.items() if info["requires"]},
+    # An extension's `requires` must be on with it.
+    implies = {name: info["requires"] for name, info in KNOWN.items() if info["requires"]},
 )
 
 zig_library(
@@ -160,7 +160,7 @@ _NATIVE_DEPS = [
 ] + select({
     "//build/bazel/settings:icu_compression_on": ["//lib/v8_zig/binding:icu_compressed"],
     "//conditions:default": ["//lib/v8_zig/binding:icu_raw"],
-}) + if_feature("tls", ["//lib/aws-lc:aws_lc_crypto"]) + if_feature("http", ["@origine_nghttp2//:nghttp2"])
+}) + native_deps()
 
 
 

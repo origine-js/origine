@@ -1,6 +1,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "int_flag", "string_flag")
-load("//build/bazel:features.bzl", "COMPRESSION", "FEATURES")
+load("//build:extensions.bzl", "EXTENSIONS", "KNOWN")
+load("//build/bazel:features.bzl", "COMPRESSION")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -11,15 +12,15 @@ int_flag(
     build_setting_default = 0x3c3d6918,
 )
 
-# The features compiled into origine (FEATURES in //build/bazel:features.bzl; build.zig's
-# -Dtypescript/-Dhttp/...), all on by default. Each removes its API, its Rust feature and its native
+# The optional extensions compiled into origine (KNOWN in //build:extensions.bzl; build.zig's
+# -Dtypescript/-Dhttp/...), those of EXTENSIONS on by default. Each removes its API, its Rust feature and its native
 # library: `--//build/bazel/settings:http=false`, or `just build -F` without it.
 [
     (
-        bool_flag(name = feature, build_setting_default = True),
-        config_setting(name = feature + "_on", flag_values = {":" + feature: "true"}),
+        bool_flag(name = extension, build_setting_default = extension in EXTENSIONS),
+        config_setting(name = extension + "_on", flag_values = {":" + extension: "true"}),
     )
-    for feature in FEATURES
+    for extension in KNOWN
 ]
 
 # Any networking API (tls, http or dns): they share origine_transport.

@@ -63,12 +63,6 @@ const origine_api_wake = abi.origine_api_wake;
 
 /// What the host grants to `fs.requestSync` / `fs.requestAsync`. `root` is borrowed and must
 /// outlive the Host.
-/// `-Dtls`: whether `api.tls` and its natives are built in (without it the capability is refused with `PermissionDenied`).
-pub const tls_enabled = origine_config.tls;
-/// `-Dhttp`: whether `api.http` and its natives are built in (without it the capability is refused with `PermissionDenied`).
-pub const http_enabled = origine_config.http;
-/// `-Ddns`: whether `api.dns` and its natives are built in (without it the capability is refused with `PermissionDenied`).
-pub const dns_enabled = origine_config.dns;
 
 /// What the program may reach on the network: rules like `connect 10.0.0.0/8 80,443` and `listen 127.0.0.1 *`,
 /// one per line (the grammar is `rust/crates/origine_api_core/src/net_rules.rs`). Nothing is allowed that no rule
@@ -342,26 +336,9 @@ pub const Host = struct {
     /// `Runtime.destroy` (it releases V8 persistent handles).
     pub fn destroy(self: *Host) void {
         const alloc = self.allocator;
-        for (self.children.items) |child| {
-            child.terminate();
-            _ = child.join();
-            child.destroy();
-        }
-        self.children.deinit(alloc);
-        for (self.snapshots.items) |item| if (item) |rec| rec.release();
-        self.snapshots.deinit(alloc);
+        self.deinitExtension("isolate");
         if (self.rust_isolate) |isolate| origine_api_detach_isolate(isolate.handle);
-        for (self.grants.items) |grant| {
-            grant.deinit();
-            alloc.destroy(grant);
-        }
-        self.grants.deinit(alloc);
-        self.async_grants.deinit(alloc);
-        for (self.async_requests.items) |pending| {
-            pending.resolver.deinit();
-            alloc.destroy(pending);
-        }
-        self.async_requests.deinit(alloc);
+        self.deinitExtension("fs");
         for (self.states.items) |state| self.releaseState(state);
         self.states.deinit(alloc);
         for (self.imports.items) |pending| {
@@ -377,34 +354,18 @@ pub const Host = struct {
             alloc.destroy(pending);
         }
         self.preloads.deinit(alloc);
-        for (self.contexts.values()) |context| {
-            context.deinit();
-            alloc.destroy(context);
-        }
-        self.contexts.deinit(alloc);
-        for (self.orphans.items) |pending| context_api.freePending(alloc, pending);
-        self.orphans.deinit(alloc);
-        for (self.handlers.values()) |item| {
-            item.deinit();
-            alloc.destroy(item);
-        }
-        self.handlers.deinit(alloc);
-        for (self.caches.values()) |table| alloc.destroy(table);
-        self.caches.deinit(alloc);
-        self.freed_handlers.deinit(alloc);
-        for (self.graphs.values()) |item| {
-            item.deinit();
-            alloc.destroy(item);
-        }
-        self.graphs.deinit(alloc);
-        for (self.code_caches.values()) |item| {
-            item.deinit();
-            alloc.destroy(item);
-        }
-        self.code_caches.deinit(alloc);
+        self.deinitExtension("graph");
         for (self.glue_unbound) |pending| if (pending) |script| script.deinit();
         alloc.free(self.modules);
         alloc.destroy(self);
+    }
+
+    /// Runs the Zig-side teardown of the extension called `name`, if this host has it and it has one.
+    fn deinitExtension(self: *Host, name: []const u8) void {
+        for (self.extensions) |extension| {
+            if (!std.mem.eql(u8, extension.name, name)) continue;
+            if (extension.hooks.host_deinit) |deinit| deinit(self);
+        }
     }
 
     /// Stores code caches of loaded glue modules that compiled without an accepted cache.
@@ -702,9 +663,9 @@ pub const Host = struct {
         startup_trace.mark(&timing, "api_restore_template");
         const native_value = bundle.object.getIndex(ctx, glue_script.native_index) orelse return error.BootstrapFailed;
         const native = native_value.toObject(ctx) orelse return error.BootstrapFailed;
-        const bind = binding.rawDynamic(env, state, binding.native(ScopeState, bindCapability), .any);
+        const bind = binding.rawDynamic(env, state, binding.native(ScopeState, bindNamespace), .any);
         try binding.set(env, native, "bind", bind.object.value);
-        // Pure parsers with no authority: they work in any realm, so they are bound here and not by `bindCapability`.
+        // Pure parsers with no authority: they work in any realm, so they are bound here and not by `bindNamespace`.
         const addr = try binding.object(env, ScopeState, state, .{
             .parseIp = func(addr_api.parseIp, .{ .side_effect = .none, .detached = .allow }),
             .parseSocket = func(addr_api.parseSocket, .{ .side_effect = .none, .detached = .allow }),
@@ -757,126 +718,38 @@ pub const Host = struct {
     /// Borrows local arguments; installed callbacks retain scope-owned state until teardown.
     /// Returns undefined; static ES imports supply all JavaScript factories.
     /// Failures leave the getter retryable; never validates/freezes the prebuilt public graph.
-    fn bindCapability(state: *ScopeState, call: *binding.Call, name: []const u8, native: v8.Object) !v8.Value {
-        const module = std.meta.stringToEnum(glue_script.Module, name) orelse return error.InvalidInput;
+    fn bindNamespace(state: *ScopeState, call: *binding.Call, name: []const u8, native: v8.Object) !v8.Value {
         const host = state.host;
         const env = call.env();
-        const part = switch (module) {
-            .common, .util, .errors, .handle, .handles, .errno, .addr, .@"http/client", .@"graph/data", .@"graph/source", .@"graph/handlers", .@"graph/driver", .@"graph/reference" => return error.InvalidInput,
-            .host => try call.object(ScopeState, state, .{
-                .env = .{
-                    .args = func(env_api.args, .{ .side_effect = .none }),
-                    .get = func(env_api.get, .{ .side_effect = .none }),
-                    .list = func(env_api.list, .{ .side_effect = .none }),
-                },
-                .threading = .{
-                    .parallelism = func(threading_api.parallelism, .{ .side_effect = .none }),
-                    .attach = func(attachChannels, .{ .side_effect = .any }),
-                    .identity = func(threading_api.identity, .{ .side_effect = .none }),
-                },
-                .snapshot = .{
-                    .create = func(snapshot_api.create, .{ .side_effect = .any }),
-                    .fromRaw = func(snapshot_api.fromRaw, .{ .side_effect = .any }),
-                    .fromFile = func(snapshot_api.fromFile, .{ .side_effect = .any }),
-                    .blob = func(snapshot_api.blob, .{ .side_effect = .any }),
-                    .file = func(snapshot_api.file, .{ .side_effect = .any }),
-                    .init = func(snapshot_api.initOf, .{ .side_effect = .any }),
-                    .close = func(snapshot_api.close, .{ .side_effect = .any }),
-                },
-            }),
-            .fs => try call.object(ScopeState, state, .{
-                .fsRequest = func(fs_api.request, .{ .side_effect = .any }),
-                .fsRequestAsync = func(fs_api.requestAsync, .{ .side_effect = .any }),
-                .fsAsyncClosed = func(fs_api.asyncClosed, .{ .side_effect = .any }),
-            }),
-            .graph, .context => blk: {
-                const object = try call.object(ScopeState, state, .{
-                    .graph = .{
-                        .create = func(graph_api.graphCreate, .{ .side_effect = .any }),
-                        .close = func(graph_api.graphClose, .{ .side_effect = .any }),
-                        .handler = func(graph_api.handler, .{ .side_effect = .any }),
-                        .layer = func(graph_api.layer, .{ .side_effect = .any }),
-                        .hook = func(graph_api.hook, .{ .side_effect = .any }),
-                        .transform = func(graph_api.transform, .{ .side_effect = .any }),
-                        .readSource = func(graph_api.readSource, .{ .side_effect = .any }),
-                        .compileRequests = func(graph_api.compileRequests, .{ .side_effect = .any }),
-                        .bind = func(graph_api.bind, .{ .side_effect = .any }),
-                        .asyncOps = func(graph_api.asyncOps, .{ .side_effect = .any }),
-                        .grantRef = func(graph_api.grantRef, .{ .side_effect = .any }),
-                        .codeCacheCreate = func(graph_api.codeCacheCreate, .{ .side_effect = .any }),
-                        .codeCacheClose = func(graph_api.codeCacheClose, .{ .side_effect = .any }),
-                        .codeCacheAlive = func(graph_api.codeCacheAlive, .{ .side_effect = .any }),
-                        .utf8 = func(graph_api.utf8, .{ .side_effect = .any }),
-                        .sourceHash = func(graph_api.sourceHash, .{ .side_effect = .any }),
-                        .jsonModule = func(graph_api.jsonModule, .{ .side_effect = .any }),
-                        .handlerPin = func(graph_api.handlerPin, .{ .side_effect = .any }),
-                        .handlerUnpin = func(graph_api.handlerUnpin, .{ .side_effect = .any }),
-                        .handlersFreed = func(graph_api.handlersFreed, .{ .side_effect = .any }),
-                        .cacheCreate = func(graph_api.cacheCreate, .{ .side_effect = .any }),
-                        .cacheAlive = func(graph_api.cacheAlive, .{ .side_effect = .any }),
-                    },
-                    .context = .{
-                        .create = func(context_api.create, .{ .side_effect = .any }),
-                        .importSpecifier = func(context_api.importSpecifier, .{ .side_effect = .any }),
-                        .evaluateSource = func(context_api.evaluateSource, .{ .side_effect = .any }),
-                        .close = func(context_api.close, .{ .side_effect = .any }),
-                        .cacheSize = func(context_api.cacheSize, .{ .side_effect = .any }),
-                        .cacheDelete = func(context_api.cacheDelete, .{ .side_effect = .any }),
-                        .cacheClear = func(context_api.cacheClear, .{ .side_effect = .any }),
-                        .flush = func(context_api.flush, .{ .side_effect = .any }),
-                        .cachePut = func(context_api.cachePut, .{ .side_effect = .any }),
-                        .pin = func(context_api.pin, .{ .side_effect = .any }),
-                        .unpin = func(context_api.unpin, .{ .side_effect = .any }),
-                        .namespaceOf = func(context_api.namespaceOf, .{ .side_effect = .any }),
-                        .preload = func(context_api.preloadScript, .{ .side_effect = .any }),
-                        .preloadModule = func(context_api.preloadModule, .{ .side_effect = .any }),
-                    },
-                });
-                // The two capabilities share one set of natives; install it once.
-                const present = native.get(env.ctx, binding.string(env.isolate, "graph")) orelse return error.JavaScriptException;
-                if (present.isUndefined()) {
-                    inline for (.{ "graph", "context" }) |property| {
-                        const value = object.get(env.ctx, binding.string(env.isolate, property)) orelse return error.JavaScriptException;
-                        try binding.set(env, native, property, value);
-                    }
-                }
-                break :blk object;
-            },
-            .isolate => blk: {
-                if (host.isolates == null) return error.PermissionDenied;
-                break :blk try call.object(ScopeState, state, .{
-                    .isolate = .{
-                        .spawn = func(isolate_api.spawn, .{ .side_effect = .any }),
-                        .terminate = func(isolate_api.terminate, .{ .side_effect = .any }),
-                        .outcome = func(isolate_api.outcome, .{ .side_effect = .any }),
-                        .failure = func(isolate_api.failure, .{ .side_effect = .any }),
-                        .link = func(isolate_api.link, .{ .side_effect = .none }),
-                    },
-                });
-            },
-            .io, .net, .tls, .http, .dns => eu.v.object(env.isolate),
+        var owner: ?[]const u8 = null;
+        for (ext_index.known) |entry| if (std.mem.eql(u8, entry.name, name)) {
+            owner = entry.extension;
         };
-        const keys: []const []const u8 = switch (module) {
-            .host => &.{ "env", "threading", "snapshot" },
-            .isolate => &.{"isolate"},
-            .fs => &.{ "fsRequest", "fsRequestAsync", "fsAsyncClosed" },
-            else => &.{},
-        };
-        for (keys) |property| {
-            const value = part.get(env.ctx, binding.string(env.isolate, property)) orelse return error.JavaScriptException;
-            try binding.set(env, native, property, value);
+        if (owner == null) return error.InvalidInput;
+        // A name that is known but whose extension is not compiled in, or that this host does not have, is refused.
+        const found = ext.find(host.extensions, name) orelse return error.PermissionDenied;
+        if (found.extension.available) |available| if (!available(host)) return error.PermissionDenied;
+        if (found.namespace.build) |build| {
+            const part = build(env, call, state) catch |err| return errno.narrow(err);
+            // The keys of the part are the natives the glue asks for; one set may serve several glue keys.
+            const keys = part.getOwnPropertyNames(env.ctx, .{ .OnlyEnumerable = true, .SkipSymbols = true }, .ConvertToString) orelse return error.JavaScriptException;
+            var at: u32 = 0;
+            while (at < keys.len()) : (at += 1) {
+                const key = keys.object.getIndex(env.ctx, at) orelse return error.JavaScriptException;
+                const text = key.toString(env.ctx) orelse return error.JavaScriptException;
+                var buffer: [128]u8 = undefined;
+                if (text.lenUtf8(env.isolate) > buffer.len) return error.InvalidInput;
+                const key_bytes = buffer[0..text.writeUtf8(env.isolate, &buffer)];
+                const present = native.get(env.ctx, key) orelse return error.JavaScriptException;
+                if (!present.isUndefined()) continue;
+                const value = part.get(env.ctx, key) orelse return error.JavaScriptException;
+                try binding.set(env, native, key_bytes, value);
+            }
         }
-        const rust_namespace: ?[]const u8 = switch (module) {
-            .fs => if (host.runtime != null and host.fs != null and host.fs.?.async) "fsAsync" else null,
-            .io, .net => if (host.runtime != null) name else return error.PermissionDenied,
-            .tls => if (host.runtime != null and tls_enabled) name else return error.PermissionDenied,
-            .http => if (host.runtime != null and http_enabled) name else return error.PermissionDenied,
-            .dns => if (host.runtime != null and dns_enabled) name else return error.PermissionDenied,
-            else => null,
-        };
-        if (rust_namespace) |namespace| {
+        if (found.namespace.rust) |rust_namespace| {
+            if (found.namespace.rust_available) |available| if (!available(host)) return eu.v.undefined_value(env.isolate).value;
             try host.ensureRust(env);
-            try host.installRustNatives(env, native, state, namespace);
+            try host.installRustNatives(env, native, state, rust_namespace);
         }
         return eu.v.undefined_value(env.isolate).value;
     }

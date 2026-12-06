@@ -69,7 +69,7 @@ fn run(init: std.process.Init.Minimal) !void {
     defer rules.deinit(alloc);
     try rules.appendSlice(alloc, m.Api.loopback_rules);
     var first: usize = 1;
-    while (first < args.len and try netFlag(alloc, &rules, args[first])) first += 1;
+    while (first < args.len and try extensionFlag(alloc, &rules, args[first])) first += 1;
     var detail: [256]u8 = undefined;
     if (m.Api.checkNetRules(rules.items, &detail)) |why| {
         m.stderr.print("error: network rules: {s}\n", .{why});
@@ -80,27 +80,15 @@ fn run(init: std.process.Init.Minimal) !void {
     return runRepl(alloc, environ, engine, net, &trace, buffer_allocator, snapshot);
 }
 
-/// `--net-connect=<cidr>[@ports]` and `--net-listen=<cidr>[@ports]` add a rule to the loopback default (the
-/// grammar is `docs/net-grant.md`); `<cidr>` may be `any` (both families, everywhere). False when `arg` is not
-/// a network flag, which is where the init path begins.
-fn netFlag(alloc: std.mem.Allocator, rules: *std.ArrayList(u8), arg: []const u8) !bool {
-    const kinds = [_]struct { flag: []const u8, rule: []const u8 }{
-        .{ .flag = "--net-connect=", .rule = "connect" },
-        .{ .flag = "--net-listen=", .rule = "listen" },
-    };
-    for (kinds) |kind| {
-        if (!std.mem.startsWith(u8, arg, kind.flag)) continue;
-        const spec = arg[kind.flag.len..];
-        const at = std.mem.indexOfScalar(u8, spec, '@');
-        const cidr = if (at) |i| spec[0..i] else spec;
-        const ports = if (at) |i| spec[i + 1 ..] else "*";
-        if (std.mem.eql(u8, cidr, "any")) {
-            try rules.print(alloc, "{s} 0.0.0.0/0 {s}\n{s} ::/0 {s}\n", .{ kind.rule, ports, kind.rule, ports });
-        } else {
-            try rules.print(alloc, "{s} {s} {s}\n", .{ kind.rule, cidr, ports });
+/// A flag an extension declares (`--net-connect=` and `--net-listen=` are `io`'s): it adds to the rule text. False
+/// when `arg` is no extension's flag, which is where the init path begins.
+fn extensionFlag(alloc: std.mem.Allocator, rules: *std.ArrayList(u8), arg: []const u8) !bool {
+    for (m.Api.extensions) |extension| for (extension.flags) |flag| {
+        if (std.mem.startsWith(u8, arg, flag.prefix)) {
+            try flag.apply(alloc, rules, arg[flag.prefix.len..]);
+            return true;
         }
-        return true;
-    }
+    };
     return false;
 }
 

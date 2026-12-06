@@ -1,5 +1,6 @@
 //! Every extension, in the canonical order (= init order). An optional one that is off is not imported,
 //! so it is not compiled.
+const std = @import("std");
 const on = @import("origine_config");
 const ext = @import("ext.zig");
 
@@ -20,6 +21,14 @@ pub const known = [_]ext.Known{
     .{ .name = "tls", .extension = "tls" },       .{ .name = "http", .extension = "http" },
     .{ .name = "dns", .extension = "dns" },       .{ .name = "isolate", .extension = "isolate" },
 };
+
+/// Whether extension `name` is compiled in.
+pub fn has(comptime name: []const u8) bool {
+    inline for (all) |extension| {
+        if (comptime std.mem.eql(u8, extension.name, name)) return true;
+    }
+    return false;
+}
 
 comptime {
     ext.checkOrder(&all);
